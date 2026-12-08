@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@xrea/verification-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Optional self-hosted licensing and anomaly verification server for xREA.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "bun": ">=1.4.0"
+  },
+  "dependencies": {
+    "hono": "^4.6.0"
+  }
+}

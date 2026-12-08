@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@xrea/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "xREA CLI and Vite plugin for selective build-time obfuscation.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "xrea": "./dist/cli.js"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "bun": ">=1.4.0"
+  },
+  "dependencies": {
+    "@xrea/config-schema": "workspace:*",
+    "@xrea/runtime-shield": "workspace:*",
+    "citty": "^0.1.6",
+    "javascript-obfuscator": "^4.1.0",
+    "zod": "^4.0.0"
+  },
+  "peerDependencies": {
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}

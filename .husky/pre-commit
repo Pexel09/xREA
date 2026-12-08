@@ -1,0 +1,112 @@
+#!/bin/sh
+# xREA publish guardrail (pre-commit).
+# Blocks internal design material and high-confidence secret patterns.
+# Deletions are allowed so protected files can be removed safely.
+# --no-verify can skip this hook; the pre-push hook repeats the check.
+
+set -eu
+
+tab=$(printf '\t')
+
+to_lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+is_blocked_path() {
+  p=$(to_lower "$1")
+  case "$p" in
+    context.md|*/context.md|memory.md|*/memory.md|instructions.md|*/instructions.md) return 0 ;;
+    specs|*/specs|specs/*|*/specs/*) return 0 ;;
+    research|*/research|research/*|*/research/*) return 0 ;;
+    internal|*/internal|internal/*|*/internal/*) return 0 ;;
+    .claude|*/.claude|.claude/*|*/.claude/*) return 0 ;;
+    .env*|*/.env*) return 0 ;;
+    *.env|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore) return 0 ;;
+    id_rsa*|*/id_rsa*|id_ed25519*|*/id_ed25519*|id_ecdsa*|*/id_ecdsa*) return 0 ;;
+  esac
+  case "$p" in
+    *findings*|*signature*|*bypass*|*internal*) return 0 ;;
+  esac
+  return 1
+}
+
+secret_label() {
+  spec=$1
+  git show "$spec" 2>/dev/null | grep -Iq . || return 0
+  content=$(git show "$spec" 2>/dev/null) || return 0
+
+  if printf '%s' "$content" | grep -Eq -- '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----'; then
+    echo "private key block"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq 'AKIA[0-9A-Z]{16}'; then
+    echo "AWS access key"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq '(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,})'; then
+    echo "GitHub token"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq '(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,})'; then
+    echo "API key"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq 'AIza[0-9A-Za-z_-]{35}'; then
+    echo "Google API key"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq 'xox[baprs]-[A-Za-z0-9-]{10,}'; then
+    echo "Slack token"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq '(sk|pk|rk)_live_[A-Za-z0-9]{10,}'; then
+    echo "Stripe live key"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eq 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'; then
+    echo "JWT"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eqi '[a-z][a-z0-9+.-]*://[^[:space:]/:@]+:[^[:space:]/@]+@'; then
+    echo "credentials in URL"; return 1
+  fi
+  if printf '%s' "$content" | grep -Eqi '(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqp)://'; then
+    echo "database URL"; return 1
+  fi
+  return 0
+}
+
+bad_paths=""
+bad_secrets=""
+staged=$(git diff --cached --name-status --no-renames)
+
+if [ -n "$staged" ]; then
+  while IFS="$tab" read -r status path; do
+    [ -n "${path:-}" ] || continue
+    case "$status" in
+      D*) continue ;;
+    esac
+    if is_blocked_path "$path"; then
+      bad_paths="$bad_paths$path\n"
+    fi
+    if label=$(secret_label ":$path"); then
+      :
+    else
+      bad_secrets="$bad_secrets$path ($label)\n"
+    fi
+  done <<EOF
+$staged
+EOF
+fi
+
+if [ -n "$bad_paths" ] || [ -n "$bad_secrets" ]; then
+  printf '\nCOMMIT BLOCKED by the xREA publish guardrail.\n\n'
+  if [ -n "$bad_paths" ]; then
+    printf 'Blocked path(s):\n'
+    printf '%b' "$bad_paths" | sort -u | sed 's/^/  - /'
+    printf '\n'
+  fi
+  if [ -n "$bad_secrets" ]; then
+    printf 'Potential secret(s):\n'
+    printf '%b' "$bad_secrets" | sort -u | sed 's/^/  - /'
+    printf '\n'
+  fi
+  printf 'Additions and modifications of blocked paths are not allowed.\n'
+  printf 'Deletions are allowed so internal files can be removed safely.\n'
+  printf 'Move internal material to ../xrea-internal. Do not use git add -f.\n\n'
+  exit 1
+fi
+
+exit 0

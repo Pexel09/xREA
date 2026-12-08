@@ -1,0 +1,184 @@
+# xREA
+
+**Anti-REA — an anti-reverse-engineering toolkit for web apps and software.**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+xREA is an MIT-licensed TypeScript toolkit that raises the cost of reverse
+engineering and casual cloning. It combines selective build-time obfuscation,
+runtime tamper signals, and an optional self-hosted verification service.
+
+> **Status: pre-alpha.** The configuration contract (`@xrea/config-schema`) is
+> implemented and tested. The CLI, build pipeline, runtime shield, and
+> verification server are not implemented yet, and the interface may change
+> before the first release. xREA raises the cost of reverse engineering — it does
+> not make software impossible to analyse or copy.
+
+## What it does
+
+Client-side code is inspectable by anyone who receives it. xREA attacks the
+economics of automated analysis instead of claiming to prevent it:
+
+- **Selective obfuscation** of explicitly allowlisted modules, with per-build
+  variation so two deploys do not produce identical output.
+- **Runtime tamper signals** that record DevTools, timing, and integrity
+  observations without trusting any single signal as a verdict.
+- **Optional server-side authority** for licence validity, revocation, and
+  anomaly detection when client-side checks are bypassed.
+
+The core principle is **deny evidence, don't just obscure code**: where a verdict
+can live on a server you control, put it there. Client-side obfuscation is a cost
+multiplier, not a vault.
+
+## Architecture
+
+xREA has three layers, each usable on its own:
+
+1. **Build-time** — a CLI (`xrea`) and Vite plugin. The pipeline wraps
+   [`javascript-obfuscator`](https://github.com/javascript-obfuscator/javascript-obfuscator)
+   rather than reimplementing it, derives a per-build/per-module seed for
+   polymorphism, emits an integrity manifest, and injects the runtime shield.
+   Only files matched by the explicit `targets` allowlist are transformed — never
+   whole bundles, dependencies, or files outside the project root. A WASM path
+   for the most sensitive logic is planned.
+
+2. **Runtime** — a single zero-dependency IIFE with no host-app assumptions. It
+   collects DevTools/debugger timing, environment, and self-integrity signals
+   against the build manifest, ships decoy checks, and separates detection from
+   response: signals are aggregated and a deferred, probabilistic action is
+   selected from validated config. No network access unless you configure a
+   verification endpoint.
+
+3. **Verification (optional)** — a self-hostable Node/Hono API for Ed25519-signed
+   licence tokens, domain locking, revocation lists, and server-side anomaly
+   detection. The server is authoritative for licence validity and capabilities,
+   but it is fully optional: the CLI and runtime shield must work offline and
+   without it.
+
+## Install
+
+xREA is pre-alpha and not published to a package registry yet. Install from
+source:
+
+```bash
+git clone https://github.com/Pexel09/xREA.git
+cd xREA
+bun install
+```
+
+Requirements: Bun 1.4+ (primary toolchain) and Node.js 20+ (Vite plugin and
+optional verification server).
+
+## Quick start
+
+The configuration contract is implemented in
+[`@xrea/config-schema`](packages/config-schema/). The example below validates
+today; the build pipeline that consumes it is not implemented yet.
+
+```ts
+// shield.config.ts
+import { defineConfig } from '@xrea/config-schema';
+
+export default defineConfig({
+  schemaVersion: 1,
+  targets: [
+    {
+      name: 'licensing',
+      files: ['src/features/licensing/**/*.ts'],
+      preset: 'balanced',
+    },
+  ],
+  runtime: {
+    enabled: true,
+    injection: 'external',
+    probes: {
+      devtools: true,
+      timing: true,
+      integrity: true,
+      automation: false,
+      decoys: 4,
+    },
+    response: {
+      mode: 'deferred',
+      delay: { minMs: 3000, maxMs: 45_000 },
+      cooldownMs: 21_600_000,
+      actions: [{ type: 'noop', atScore: 0, probability: 1 }],
+    },
+  },
+});
+```
+
+Once the CLI is implemented, a build will run through:
+
+```bash
+bunx xrea build --config shield.config.ts
+```
+
+The Vite plugin will be exposed as `@xrea/cli/vite`. Webpack and Rollup adapters
+are planned after Vite.
+
+## Repository layout
+
+```text
+.
+├── .github/                 # Publish guard workflow
+├── .husky/                  # Local pre-commit and pre-push guardrails
+├── packages/
+│   ├── cli/                 # @xrea/cli — CLI and Vite plugin
+│   ├── runtime-shield/      # @xrea/runtime-shield — injected IIFE
+│   ├── verification-server/ # @xrea/verification-server — optional API
+│   └── config-schema/       # @xrea/config-schema — Zod config contract
+├── .gitattributes
+├── .gitignore
+├── bun.lock
+├── CONTRIBUTING.md
+├── DISCLAIMER.md
+├── SECURITY.md
+├── tsconfig.base.json
+├── package.json
+├── turbo.json
+├── LICENSE
+└── README.md
+```
+
+## Honest limitations
+
+- **Client code is never secret.** Anyone who can run it can inspect it. xREA
+  makes analysis slower and more expensive; it cannot make it impossible.
+- **Obfuscation is not encryption.** Never ship secrets, private keys, or logic
+  whose disclosure would be catastrophic. Move sensitive decisions server-side.
+- **Detection has false positives.** DevTools and timing signals can be triggered
+  by accessibility tools, proxies, virtual machines, and browser updates.
+  Responses are configurable for a reason; avoid destructive defaults.
+- **Integrity checks can be patched.** They deter casual modification, not a
+  skilled attacker with full control of the runtime.
+- **The server is the strongest layer — if you secure it.** Self-hosting the
+  verification service means you own its availability, key management, and data
+  protection.
+- **There is a cost.** Obfuscation increases build time and bundle size, and
+  aggressive transforms can break code. Start with a narrow allowlist and test.
+- **No warranty.** Use xREA only on software you own or are authorized to
+  protect. Read [DISCLAIMER.md](DISCLAIMER.md).
+
+## Documentation
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, conventions, and review expectations.
+- [SECURITY.md](SECURITY.md) — vulnerability reporting and scope.
+- [DISCLAIMER.md](DISCLAIMER.md) — responsible-use terms.
+- [`packages/config-schema`](packages/config-schema/) — the implemented configuration
+  contract for `shield.config.ts`.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+setup, conventions, and review expectations.
+
+## Security
+
+Report vulnerabilities in xREA itself through a private GitHub security
+advisory. See [SECURITY.md](SECURITY.md) for scope and response expectations. Do
+not open a public issue for an undisclosed vulnerability.
+
+## License
+
+[MIT](LICENSE) © 2026 90someting
