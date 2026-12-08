@@ -8,11 +8,14 @@ xREA is an MIT-licensed TypeScript toolkit that raises the cost of reverse
 engineering and casual cloning. It combines selective build-time obfuscation,
 runtime tamper signals, and an optional self-hosted verification service.
 
-> **Status: pre-alpha.** The configuration contract (`@xrea/config-schema`) is
-> implemented and tested. The CLI, build pipeline, runtime shield, and
-> verification server are not implemented yet, and the interface may change
-> before the first release. xREA raises the cost of reverse engineering — it does
-> not make software impossible to analyse or copy.
+> **Status: pre-alpha.** The configuration contract (`@xrea/config-schema`), the
+> CLI and Vite build pipeline (`@xrea/cli`), the single-IIFE runtime shield with
+> probes, scoring, deferred actions, integrity checks, and decoys
+> (`@xrea/runtime-shield`), and the optional verification server
+> (`@xrea/verification-server`, v0 with development-grade in-memory persistence)
+> are implemented and tested. Runtime-side reporting is not wired yet, and the
+> interface may change before the first release. xREA raises the cost of reverse
+> engineering — it does not make software impossible to analyse or copy.
 
 ## What it does
 
@@ -53,7 +56,7 @@ xREA has three layers, each usable on its own:
    licence tokens, domain locking, revocation lists, and server-side anomaly
    detection. The server is authoritative for licence validity and capabilities,
    but it is fully optional: the CLI and runtime shield must work offline and
-   without it.
+   without it. v0 keeps state in memory; durable storage is planned.
 
 ## Install
 
@@ -64,7 +67,13 @@ source:
 git clone https://github.com/Pexel09/xREA.git
 cd xREA
 bun install
+bun run build
 ```
+
+`bun run build` is required after installing from source: it produces the
+`dist/` artifacts for every workspace package, including the `xrea` executable
+and the `@xrea/config-schema` / `@xrea/runtime-shield` modules the CLI imports.
+Installation alone does not create them.
 
 Requirements: Bun 1.4+ (primary toolchain) and Node.js 20+ (Vite plugin and
 optional verification server).
@@ -72,8 +81,9 @@ optional verification server).
 ## Quick start
 
 The configuration contract is implemented in
-[`@xrea/config-schema`](packages/config-schema/). The example below validates
-today; the build pipeline that consumes it is not implemented yet.
+[`@xrea/config-schema`](packages/config-schema/); the CLI, Vite plugin, and
+runtime shield are implemented in their packages. The example below validates
+today.
 
 ```ts
 // shield.config.ts
@@ -108,14 +118,32 @@ export default defineConfig({
 });
 ```
 
-Once the CLI is implemented, a build will run through:
+A build runs through the built CLI entry point. From this checkout, after
+`bun install` and `bun run build`, run it against the bundled example app at
+[`packages/cli/test/fixtures/app`](packages/cli/test/fixtures/app): its
+`index.html` is the Vite entry point, `src/main.ts` imports the licensing
+feature, and its `shield.config.ts` allowlists `src/features/licensing/**`:
+
+```bash
+node packages/cli/dist/cli.js build --cwd packages/cli/test/fixtures/app --config shield.config.ts
+```
+
+This writes the production bundle (with the licensing target transformed and
+the runtime asset injected) to the fixture's `dist/` directory and the build
+manifest/report under its `.xrea/builds/<buildId>/` directory; both are
+gitignored. The example's licensing secret string does not appear in the
+emitted JavaScript.
+
+In an application project that installs `@xrea/cli` as a dependency, `bun
+install` links its `xrea` binary into that project's `node_modules/.bin`, so
+the same build runs as:
 
 ```bash
 bunx xrea build --config shield.config.ts
 ```
 
-The Vite plugin will be exposed as `@xrea/cli/vite`. Webpack and Rollup adapters
-are planned after Vite.
+The Vite plugin is exposed as `@xrea/cli/vite`. Webpack and Rollup adapters are
+planned after Vite.
 
 ## Repository layout
 
@@ -167,6 +195,8 @@ are planned after Vite.
 - [DISCLAIMER.md](DISCLAIMER.md) — responsible-use terms.
 - [`packages/config-schema`](packages/config-schema/) — the implemented configuration
   contract for `shield.config.ts`.
+- [`packages/verification-server`](packages/verification-server/) — the optional
+  self-hosted verification API (private workspace package, not published).
 
 ## Contributing
 
