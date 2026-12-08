@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/*
+ * True-black flat tokens (cool near-black ground), dealt style:
+ * elevation by lightness alone, colour confined to data marks.
+ * xREA face: brand blue is the one data hue (progress ring); severity
+ * colours are status colours on findings only. Primary action inverts
+ * to white — the accent never touches buttons or nav.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-system, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+
+  --color-ground: #0b0c0e;
+  --color-panel: #131518;
+  --color-raised: #1e2126;
+  --color-line: #24272e;
+  --color-ink: #ffffff;
+  --color-muted: #b4b4b4;
+  --color-faint: #9c9c9c;
+
+  --color-accent: #4c8dff;
+
+  --color-positive: #3fc07a;
+  --color-positivedim: #12241a;
+  --color-negative: #e5566f;
+  --color-negativedim: #2b161d;
+  --color-warning: #e8a33d;
+  --color-warningdim: #2b2110;
+  --color-notice: #e3c341;
+  --color-noticedim: #272110;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One feedback motion: a row arriving. Dropped under reduced motion. */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.row-in {
+  animation: row-in 240ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-in {
+    animation: none;
+  }
+}
