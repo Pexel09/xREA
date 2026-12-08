@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "scan:headless": "bun src/analysis/headless.ts",
-    "build:bridge": "bun build ../cli/dist/cli.js --target=bun --external vite --outfile src-tauri/binaries/cli-bundle.js && bun build --compile --target=bun-windows-x64 src/analysis/bridgeMain.ts --outfile src-tauri/binaries/xrea-bridge-x86_64-pc-windows-msvc.exe",
+    "build:bridge": "bun build ../cli/dist/cli.js --target=bun --minify --external vite --outfile src-tauri/binaries/cli-bundle.js && bun build --compile --minify --target=bun-windows-x64 src/analysis/bridgeMain.ts --outfile src-tauri/binaries/xrea-bridge-x86_64-pc-windows-msvc.exe",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
