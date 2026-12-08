@@ -37,7 +37,7 @@
     "@xrea/config-schema": "workspace:*",
     "@xrea/runtime-shield": "workspace:*",
     "citty": "^0.1.6",
-    "javascript-obfuscator": "^4.1.0",
+    "javascript-obfuscator": "^5.11.0",
     "zod": "^4.0.0"
   },
   "peerDependencies": {
