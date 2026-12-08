@@ -49,6 +49,7 @@ describe('buildPreview', () => {
       id: 's1',
       category: 'secret',
       severity: 'critical',
+      riskTier: 'critical',
       sourceLabel: 'gitleaks',
       rule: 'generic-api-key',
       title: 'Hardcoded API key',

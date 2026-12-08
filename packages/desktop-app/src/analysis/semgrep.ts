@@ -11,6 +11,7 @@ import {
   normalizeReportPath,
   sortItems,
 } from './result.js';
+import { resolveToolCommand } from './toolPath.js';
 import type { AnalysisItem, Severity, ToolOutcome } from './result.js';
 
 const DEFAULT_TIMEOUT_MS = 300_000;
@@ -129,7 +130,7 @@ export async function runSemgrepScan(
   options: SemgrepScanOptions = {},
 ): Promise<ToolOutcome> {
   const result = await runner({
-    command: 'semgrep',
+    command: resolveToolCommand('semgrep'),
     args: [
       'scan',
       '--json',

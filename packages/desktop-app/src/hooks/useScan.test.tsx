@@ -9,6 +9,7 @@ const fakeFinding: FindingView = {
   id: 'f1',
   category: 'vulnerability',
   severity: 'high',
+  riskTier: 'high',
   sourceLabel: 'semgrep',
   rule: 'xrea.dangerous-eval',
   title: 'eval() executes arbitrary code',

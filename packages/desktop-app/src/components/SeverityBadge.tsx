@@ -1,28 +1,30 @@
-import type { FindingTone } from '../results/findingView';
+import type { RiskTier } from '../results/findingView';
 
-const LABELS: Record<FindingTone, string> = {
-  critical: 'Secret',
-  warning: 'Vulnerability',
-  notice: 'Logic flag',
+const LABELS: Record<RiskTier, string> = {
+  critical: 'Critical',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
 };
 
-const STYLES: Record<FindingTone, string> = {
+const STYLES: Record<RiskTier, string> = {
   critical: 'bg-negativedim text-negative',
-  warning: 'bg-warningdim text-warning',
-  notice: 'bg-noticedim text-notice',
+  high: 'bg-warningdim text-warning',
+  medium: 'bg-noticedim text-notice',
+  low: 'bg-raised text-muted',
 };
 
 export interface SeverityBadgeProps {
-  tone: FindingTone;
+  tier: RiskTier;
 }
 
-/** Category pill for a finding row: pale tint, hue text, one mark per row. */
-export function SeverityBadge({ tone }: SeverityBadgeProps) {
+/** Four-tier severity pill: critical, high, medium, low. */
+export function SeverityBadge({ tier }: SeverityBadgeProps) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap ${STYLES[tone]}`}
+      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap ${STYLES[tier]}`}
     >
-      {LABELS[tone]}
+      {LABELS[tier]}
     </span>
   );
 }

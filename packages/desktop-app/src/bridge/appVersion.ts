@@ -23,7 +23,7 @@ export type AppVersion = z.infer<typeof appVersionSchema>;
  */
 export const FALLBACK_APP_VERSION: AppVersion = {
   name: 'xREA',
-  version: '0.0.0',
+  version: '0.1.0',
 };
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;

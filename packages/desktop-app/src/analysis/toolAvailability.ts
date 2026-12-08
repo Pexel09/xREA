@@ -1,5 +1,6 @@
 import { runCommand } from './commandRunner.js';
 import type { CommandRunner } from './commandRunner.js';
+import { resolveToolCommand } from './toolPath.js';
 import type { AnalysisTool } from './result.js';
 
 export type ToolAvailabilityReason = 'ok' | 'not_found' | 'timeout' | 'error';
@@ -24,7 +25,7 @@ export async function checkTool(
   tool: AnalysisTool,
 ): Promise<ToolAvailability> {
   const result = await runner({
-    command: TOOL_COMMANDS[tool],
+    command: resolveToolCommand(tool),
     args: ['--version'],
     timeoutMs: VERSION_TIMEOUT_MS,
   });

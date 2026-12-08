@@ -1,5 +1,7 @@
 import { Icon } from './Icon';
+import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarNavItem } from './SidebarNavItem';
+import type { ProjectRecord } from '../projects/projectRegistry';
 
 export type ScreenName =
   | 'overview'
@@ -15,23 +17,37 @@ export interface SidebarProps {
   projectName: string;
   findingsCount: number;
   footerNote: string;
+  projects: readonly ProjectRecord[];
+  activeProjectId: number | null;
+  staleProjectIds: ReadonlySet<number>;
+  canAddProject: boolean;
   onNavigate: (screen: ScreenName) => void;
+  onSelectProject: (id: number) => void;
+  onAddProject: () => void;
+  onRemoveProject: (id: number) => void;
 }
 
 /**
- * Ruled T-frame sidebar on the shared ground: product mark and project
- * scope at the top, screen destinations, then the not-yet-built ship steps
- * shown honestly as disabled. Folds to a horizontal bar on narrow windows.
+ * Ruled T-frame sidebar on the shared ground: product mark, the full
+ * project registry (every added project, switchable), screen destinations,
+ * then the data-source note. Folds to a horizontal bar on narrow windows.
  */
 export function Sidebar({
   screen,
   projectName,
   findingsCount,
   footerNote,
+  projects,
+  activeProjectId,
+  staleProjectIds,
+  canAddProject,
   onNavigate,
+  onSelectProject,
+  onAddProject,
+  onRemoveProject,
 }: SidebarProps) {
   return (
-    <aside className="flex shrink-0 flex-col bg-ground md:h-screen md:w-60 md:border-r md:border-line md:sticky md:top-0">
+    <aside className="flex shrink-0 flex-col bg-ground md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-line">
       <div className="flex items-center gap-2.5 px-4 pt-4 pb-2 md:pt-5">
         <Icon name="mark" size={24} />
         <div className="min-w-0">
@@ -40,8 +56,18 @@ export function Sidebar({
         </div>
       </div>
 
+      <ProjectSwitcher
+        projects={projects}
+        activeProjectId={activeProjectId}
+        staleProjectIds={staleProjectIds}
+        canAdd={canAddProject}
+        onSelect={onSelectProject}
+        onAdd={onAddProject}
+        onRemove={onRemoveProject}
+      />
+
       <nav aria-label="Screens" className="px-3 pb-3 md:flex-1 md:overflow-y-auto md:pb-4">
-        <p className="hidden px-3 pt-3 pb-1.5 text-xs text-faint md:block">Scan</p>
+        <p className="hidden px-3 pt-2 pb-1.5 text-xs text-faint md:block">Scan</p>
         <div className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
           <SidebarNavItem
             icon="overview"

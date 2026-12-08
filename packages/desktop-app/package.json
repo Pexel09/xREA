@@ -1,6 +1,6 @@
 {
   "name": "@xrea/desktop-app",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "xREA desktop app (Tauri + React) — GUI companion to the xREA CLI.",
   "license": "MIT",
@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "scan:headless": "bun src/analysis/headless.ts",
     "build:bridge": "bun build ../cli/dist/cli.js --target=bun --minify --external vite --outfile src-tauri/binaries/cli-bundle.js && bun build --compile --minify --target=bun-windows-x64 src/analysis/bridgeMain.ts --outfile src-tauri/binaries/xrea-bridge-x86_64-pc-windows-msvc.exe",
+    "download:tools": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/download-gitleaks.ps1",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
@@ -25,6 +26,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-sql": "^2.7.0",
     "@xrea/config-schema": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

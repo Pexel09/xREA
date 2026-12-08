@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { riskTierOf } from '../results/findingView';
 import type { FindingView } from '../results/findingView';
 
 /**
@@ -24,6 +25,7 @@ export function toLogicFindingView(finding: LogicFinding, model: string): Findin
     id: `llm-${finding.file}-${finding.line}`,
     category: 'logic',
     severity: finding.severity,
+    riskTier: riskTierOf({ category: 'logic', severity: finding.severity }),
     sourceLabel: `Ollama (${model})`,
     rule: 'llm.logic-pass',
     title: finding.summary,

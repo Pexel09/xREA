@@ -1,6 +1,8 @@
 import { Icon } from '../components/Icon';
 import { KpiStrip } from '../components/KpiStrip';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { ProjectPathNotice } from '../components/ProjectPathNotice';
+import { RiskScoreCard } from '../components/RiskScoreCard';
 import { ScanChecksPanel } from '../components/ScanChecksPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ProtectionStatus } from '../components/StatusBadge';
@@ -29,7 +31,19 @@ export interface DashboardScreenProps {
   findingSentence: string;
   stats: DashboardStats;
   lastScan: LastScanSummary | null;
+  /** Saved timestamp of the project's last scan, shown on the score card. */
+  lastScanLabel: string | null;
   selectedCount: number;
+  riskScore: number | null;
+  riskTrend: readonly number[];
+  protectionLabel: string;
+  stale: boolean;
+  projectPath: string;
+  projectMissing: boolean;
+  lastProtectDelta?: { before: number; after: number } | null;
+  onRescan: () => void;
+  onRelocateProject?: () => void;
+  onRemoveProject?: () => void;
   onScanProject: () => void;
   onViewResults: () => void;
   onProtect?: () => void;
@@ -65,7 +79,18 @@ export function DashboardScreen({
   findingSentence,
   stats,
   lastScan,
+  lastScanLabel,
   selectedCount,
+  riskScore,
+  riskTrend,
+  protectionLabel,
+  stale,
+  projectPath,
+  projectMissing,
+  lastProtectDelta = null,
+  onRescan,
+  onRelocateProject,
+  onRemoveProject,
   onScanProject,
   onViewResults,
   onProtect,
@@ -81,11 +106,30 @@ export function DashboardScreen({
           <h1 className="text-xl leading-7 font-semibold">Overview</h1>
           <p className="mt-1 max-w-xl text-sm text-muted">{findingSentence}</p>
         </div>
-        <PrimaryButton onClick={onScanProject}>
+        <PrimaryButton onClick={onScanProject} disabled={projectMissing}>
           <Icon name="scan" size={16} />
           Scan project
         </PrimaryButton>
       </div>
+
+      {projectMissing && (
+        <ProjectPathNotice
+          projectName={projectName}
+          path={projectPath}
+          onRelocate={onRelocateProject}
+          onRemove={onRemoveProject}
+        />
+      )}
+
+      <RiskScoreCard
+        score={riskScore}
+        trend={riskTrend}
+        lastScanLabel={lastScanLabel}
+        protectionLabel={protectionLabel}
+        stale={stale}
+        onRescan={onRescan}
+        lastProtectDelta={lastProtectDelta}
+      />
 
       <KpiStrip
         items={[

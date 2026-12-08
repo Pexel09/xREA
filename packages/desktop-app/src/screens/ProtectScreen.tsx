@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { RiskDeltaHeadline } from '../components/RiskDeltaHeadline';
 import type {
   ConfigPreview,
   ProtectOutcome,
@@ -18,6 +19,7 @@ export interface ProtectScreenProps {
   selectedIds: ReadonlySet<string>;
   protectTransport: ProtectTransport;
   defaultPreset?: ProtectPreset;
+  scoreChange?: { before: number; after: number } | null;
   onRunScan: () => void;
   onViewResults: () => void;
   onProtectComplete?: (outcome: ProtectOutcome, selected: FindingView[]) => void;
@@ -49,6 +51,7 @@ export function ProtectScreen({
   selectedIds,
   protectTransport,
   defaultPreset = 'balanced',
+  scoreChange = null,
   onRunScan,
   onViewResults,
   onProtectComplete,
@@ -351,6 +354,14 @@ export function ProtectScreen({
                   <Icon name="shieldCheck" size={18} className="text-positive" />
                   Protected
                 </h2>
+                {scoreChange !== null && (
+                  <div className="mt-3">
+                    <RiskDeltaHeadline
+                      before={scoreChange.before}
+                      after={scoreChange.after}
+                    />
+                  </div>
+                )}
                 <dl className="mt-3">
                   <div className="flex items-baseline justify-between gap-4 border-b border-line/60 py-2.5">
                     <dt className="text-sm text-muted">Build</dt>

@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_sql::{Migration, MigrationKind};
+
+mod projects;
 
 /// Payload returned by the `app_version` command.
 ///
@@ -715,10 +718,26 @@ async fn run_protect(
     outcome.map_err(|error| error.to_string())?
 }
 
+/// Project registry schema. The frontend opens the same database URL
+/// (`sqlite:xrea.db`); migrations run once when it first connects.
+fn project_registry_migrations() -> Vec<Migration> {
+    vec![Migration {
+        version: 1,
+        description: "project registry and clone-risk history",
+        sql: include_str!("../migrations/001_projects.sql"),
+        kind: MigrationKind::Up,
+    }]
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_sql::Builder::default()
+                .add_migrations("sqlite:xrea.db", project_registry_migrations())
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             app_version,
             start_scan,
@@ -731,7 +750,12 @@ pub fn run() {
             set_api_key,
             delete_api_key,
             read_manifest,
-            write_text_file
+            write_text_file,
+            projects::path_is_directory,
+            projects::project_fingerprint,
+            projects::record_project_score,
+            projects::watch_project,
+            projects::unwatch_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running xREA desktop app");

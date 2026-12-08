@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
 import { SeverityBadge } from './SeverityBadge';
-import { categoryTone } from '../results/findingView';
 import type { FindingView } from '../results/findingView';
 
 export interface FindingRowProps {
@@ -16,7 +15,6 @@ export interface FindingRowProps {
  */
 export function FindingRow({ finding, selected, onToggle }: FindingRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const tone = categoryTone(finding.category);
   const location =
     finding.column === null
       ? `${finding.file}:${finding.line}`
@@ -44,7 +42,7 @@ export function FindingRow({ finding, selected, onToggle }: FindingRowProps) {
             >
               {finding.title}
             </span>
-            <SeverityBadge tone={tone} />
+            <SeverityBadge tier={finding.riskTier} />
           </span>
           <span className="mt-0.5 block truncate font-mono text-xs text-faint">
             {location}
@@ -76,7 +74,10 @@ export function FindingRow({ finding, selected, onToggle }: FindingRowProps) {
               Rule <span className="font-mono text-muted">{finding.rule}</span>
             </span>
             <span className="capitalize">
-              Severity <span className="text-muted">{finding.severity}</span>
+              Tier <span className="text-muted">{finding.riskTier}</span>
+            </span>
+            <span className="capitalize">
+              Tool severity <span className="text-muted">{finding.severity}</span>
             </span>
           </p>
         </div>

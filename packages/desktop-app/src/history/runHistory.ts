@@ -28,6 +28,8 @@ export const runHistoryEntrySchema = z.object({
       id: z.string().min(1),
       category: z.enum(['secret', 'vulnerability', 'logic']),
       severity: z.enum(['critical', 'high', 'medium', 'low', 'info']),
+      // Optional so entries written before the four-tier model still load.
+      riskTier: z.enum(['critical', 'high', 'medium', 'low']).optional(),
       sourceLabel: z.string(),
       rule: z.string(),
       title: z.string(),

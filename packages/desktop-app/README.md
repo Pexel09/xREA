@@ -6,7 +6,7 @@ It wraps the existing TypeScript engine (`@xrea/cli`, `@xrea/config-schema`,
 vulnerabilities, review the results, and apply protection (selective
 obfuscation + runtime shield) before shipping.
 
-> **Status: Phase 5 — LLM consent flow + local Ollama pass wired.** Scans run
+> **Status: Phase 8 — project registry + clone-risk scoring.** Scans run
 > through the compiled bridge sidecar (gitleaks + semgrep). The Logic review
 > screen implements the full consent flow (provider picker with local Ollama
 > by default, per-project consent records, exact-diff preview with secret
@@ -20,7 +20,11 @@ obfuscation + runtime shield) before shipping.
 > Phase 7 adds Reports (persisted run history + exportable JSON with the
 > build's file-hash manifest) and Settings (LLM defaults, Credential Manager
 > API keys, protection preset, telemetry opt-in), which also un-gates cloud
-> logic passes behind the same per-project consent. This package is private.
+> logic passes behind the same per-project consent. Phase 8 adds the
+> multi-project registry (SQLite via `tauri-plugin-sql`), native folder
+> drag-and-drop, debounced file watching with a stale badge, four-tier finding
+> severity, and the 0-100 clone-risk score with trend, before → after, and
+> per-project exportable history. This package is private.
 
 ## Architecture
 
@@ -58,11 +62,13 @@ Invariants:
 - For the native shell only: [Rust](https://rustup.rs) (stable) and the
   **MSVC C++ Build Tools** workload from Visual Studio Build Tools.
   The web frontend builds and tests without Rust (`bun run dev`).
-- For real scans in the desktop app: [gitleaks](https://github.com/gitleaks/gitleaks)
-  and [semgrep](https://semgrep.dev) on `PATH` (the sidecar shells out to them).
-  Without them the scan still completes and reports each tool as `unavailable`
-  (partial mode) instead of failing; the live integration tests skip the same way.
-  Bundling the binaries is a release-packaging decision for later.
+- For real scans in the desktop app: **gitleaks is bundled** with the app
+  (`bun run download:tools` fetches the pinned binary into
+  `src-tauri/binaries/tools/`; its license ships alongside). **[semgrep](https://semgrep.dev)
+  must be on `PATH`** — its native core is too large to bundle sensibly.
+  Without semgrep the scan still completes and reports it as `unavailable`
+  (partial mode); the live integration tests skip the same way. Override
+  locations with `XREA_GITLEAKS_PATH` / `XREA_SEMGREP_PATH` / `XREA_TOOLS_DIR`.
 
 ## Develop
 
@@ -112,9 +118,12 @@ packages/desktop-app/
 │   ├── findings/findingView.ts  # UI finding shape (real items + mock)
 │   ├── hooks/useScan.ts    # scan state machine over the selected transport
 │   ├── hooks/useLlmConsent.ts
+│   ├── projects/           # registry model, SQLite/local transports,
+│   │                       # clone-risk score, project hook, file watch
 │   ├── protect/configTargets.ts  # findings → shield targets (pure, shared)
 │   ├── history/runHistory.ts     # persisted scan/logic/protect history
 │   ├── reports/reportDocument.ts # exportable report builder
+│   ├── reports/riskHistoryDocument.ts # per-project before/after export
 │   ├── settings/settingsStore.ts # defaults (no secrets)
 │   ├── llm/                # providers, consent, preview, Ollama client, logic findings
 │   ├── components/         # Icon, Sidebar, TopBar, KpiStrip, ProgressRing,
@@ -151,8 +160,10 @@ packages/desktop-app/
     ├── Cargo.toml
     ├── build.rs
     ├── tauri.conf.json     # window, bundle (NSIS), dev/build hooks
+    ├── migrations/
+    │   └── 001_projects.sql # projects + risk_scores + protected_files
     ├── capabilities/
-    │   └── default.json    # core:default only — widen per phase, on purpose
+    │   └── default.json    # core:default + dialog + sql — widen per phase, on purpose
     ├── icons/              # generated from icons/source.png (`tauri icon`)
     └── src/
         ├── main.rs
@@ -168,6 +179,7 @@ Stack-approved only; anything new needs explicit approval first.
 | `react`, `react-dom` | Frontend UI |
 | `@tauri-apps/api` | Typed `invoke` bridge to Rust commands |
 | `@tauri-apps/plugin-dialog` | Native folder picker (Rust crate `tauri-plugin-dialog`) |
+| `@tauri-apps/plugin-sql` | Local project registry + clone-risk history (Rust crate `tauri-plugin-sql`, SQLite) |
 | `zod` | Boundary validation (same `^4` line as the rest of the repo) |
 | `vite`, `@vitejs/plugin-react` | Frontend dev/build |
 | `tailwindcss`, `@tailwindcss/vite` | Styling (Tailwind v4) |
@@ -176,8 +188,9 @@ Stack-approved only; anything new needs explicit approval first.
 | `@testing-library/react`, `jsdom` | **Test-only** component tests (never bundled) |
 
 Rust side: `tauri` v2, `serde`, `serde_json`, `tauri-build`,
-`tauri-plugin-dialog` (folder picker + save dialog), and `keyring` v3
-(Windows Credential Manager). Capabilities are granted per phase in
+`tauri-plugin-dialog` (folder picker + save dialog), `tauri-plugin-sql`
+(SQLite registry), `notify` (debounced project file watching), and `keyring`
+v3 (Windows Credential Manager). Capabilities are granted per phase in
 `capabilities/default.json` and widened only as features need them.
 
 ## Analysis behavior (Phase 2)
@@ -245,19 +258,35 @@ Rust side: `tauri` v2, `serde`, `serde_json`, `tauri-build`,
   `bun run build:bridge`). Generated configs are plain objects — no import
   the target project must resolve. Outcome shows build id, transformed
   modules per target, config hash and manifest path.
+- **Project registry & clone risk (Phase 8):** projects live in local SQLite
+  (`projects`, `risk_scores`, `protected_files`) through `tauri-plugin-sql`;
+  the sidebar lists every added project and switches between them. Paths are
+  verified on launch, and a missing/moved folder is flagged with a Locate
+  action instead of an error. The active project is watched with `notify`
+  (500 ms debounce) and a fingerprint is stored per scan, so edits raise a
+  "Stale — rescan?" badge and never trigger a silent rescan. Findings carry
+  four tiers (critical secrets first, then high vulnerabilities, medium logic
+  leaks, low minor issues). The clone-risk score (0-100, lower is safer)
+  combines unresolved findings (60 points max), the share of sensitive files
+  still unprotected (25), and whether the runtime shield is active (15).
+  Every scan and
+  protection pass stores a timestamped row; the dashboard shows the score
+  with a trend sparkline, a protection pass headlines its before → after, and
+  Reports exports each project's history.
 - Design: true-black flat (one ground, lightness-step surfaces, colour on
   data only), Inter via Google Fonts with a system-ui fallback when offline.
   Unscanned figures show `—`, never a fake zero.
 - Try it: `bun run dev` (browser preview on http://localhost:1420) or
   `bun run preview` for the production build.
 
-## Known Phase 1 notes
+## Release notes
 
-- `identifier` in `tauri.conf.json` (`app.xrea.desktop`) and the version
-  triad (`package.json` / `Cargo.toml` / `tauri.conf.json`, currently
-  `0.0.0`) are placeholders to finalize at release time.
-- CSP is unset (`null`) in `tauri.conf.json` for now; it will be tightened
-  once the production UI is verified (Phase 3).
+- Version is `0.1.0` across the triad (`package.json` / `Cargo.toml` /
+  `tauri.conf.json` — keep them in sync when bumping). `identifier`
+  (`app.xrea.desktop`) is a placeholder to finalize before public release.
+- CSP is set in `tauri.conf.json` (strict production policy, permissive
+  `devCsp` for Vite HMR). Rust compiles verified via `cargo check`/`cargo build`;
+  a full `tauri:dev` launch is the remaining manual smoke step on a dev machine.
 - Icon source: `src-tauri/icons/source.png` (1024×1024). Regenerate the set
   with `bun run tauri -- icon src-tauri/icons/source.png`.
 
@@ -272,6 +301,7 @@ Rust side: `tauri` v2, `serde`, `serde_json`, `tauri-build`,
 | 5 | LLM model picker + consent flow (confirm UX before any API call) | ✅ Done — consent UX + local Ollama pass |
 | 6 | Protect screen wired to obfuscation/shield pipeline | ✅ Done — config generation + CLI build |
 | 7 | Reports + Settings (incl. Credential Manager key storage) | ✅ Done |
+| 8 | Project registry, file watching, 4-tier severity, clone-risk score | ✅ Done — SQLite + sparkline + before/after |
 
 ## License
 

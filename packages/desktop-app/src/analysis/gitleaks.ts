@@ -10,6 +10,7 @@ import {
   normalizeReportPath,
   sortItems,
 } from './result.js';
+import { resolveToolCommand } from './toolPath.js';
 import type { AnalysisItem, ToolOutcome } from './result.js';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -66,7 +67,7 @@ export async function runGitleaksScan(
 
   try {
     const result = await runner({
-      command: 'gitleaks',
+      command: resolveToolCommand('gitleaks'),
       args: [
         'detect',
         '--source',

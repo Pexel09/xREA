@@ -46,7 +46,7 @@ describe('ProtectScreen', () => {
   });
 
   it('requires a config preview before protecting, then shows the outcome', async () => {
-    renderScreen();
+    renderScreen({ scoreChange: { before: 78, after: 14 } });
 
     const protectNow = () =>
       screen.getByRole('button', { name: 'Protect now' }) as HTMLButtonElement;
@@ -65,5 +65,11 @@ describe('ProtectScreen', () => {
       expect(screen.getByText('Protected')).toBeTruthy(),
     );
     expect(screen.getByText('mock-build-1')).toBeTruthy();
+    expect(
+      screen.getByRole('group', { name: 'Clone risk before 78, after 14' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('64 points lower after this protection pass.'),
+    ).toBeTruthy();
   });
 });

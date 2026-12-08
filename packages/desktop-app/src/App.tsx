@@ -3,10 +3,12 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { Sidebar } from './components/Sidebar';
 import type { ScreenName } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { DragDropOverlay } from './components/DragDropOverlay';
+import { Icon } from './components/Icon';
 import type { ProtectionStatus } from './components/StatusBadge';
 import { useScan } from './hooks/useScan';
 import { hasTauriInternals } from './bridge/appVersion';
-import { countFindingViews } from './results/findingView';
+import { countFindingViews, sortFindingViews } from './results/findingView';
 import { MOCK_PROJECT_NAME } from './mock/mockData';
 import { createLogicTransport } from './bridge/logicClient';
 import { createPreviewTransport } from './bridge/previewClient';
@@ -26,6 +28,12 @@ import type { RunHistoryEntry } from './history/runHistory';
 import { loadSettings, saveSettings } from './settings/settingsStore';
 import type { DesktopSettings } from './settings/settingsStore';
 import type { FindingView } from './results/findingView';
+import { computeCloneRisk } from './projects/projectRegistry';
+import { createProjectRegistry } from './projects/projectRegistryClient';
+import { createProjectWatchTransport } from './projects/projectWatch';
+import type { ProjectFingerprint } from './projects/projectWatch';
+import { useProjects } from './projects/useProjects';
+import { useProjectDragDrop } from './projects/useProjectDragDrop';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { LogicReviewScreen } from './screens/LogicReviewScreen';
 import { ProtectScreen } from './screens/ProtectScreen';
@@ -70,10 +78,11 @@ function formatDuration(durationMs: number | null): string {
   return `${(durationMs / 1000).toFixed(1)} seconds`;
 }
 
-function basenameOf(path: string): string {
-  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
-  const last = normalized.split('/').pop();
-  return last !== undefined && last.length > 0 ? last : path;
+/** Preview projects have no real folder; the scan transport ignores roots. */
+function scanRootFor(path: string | null | undefined): string | null {
+  if (path === null || path === undefined) return null;
+  if (path.startsWith('preview://')) return null;
+  return path;
 }
 
 function findingSentenceFor(
@@ -125,7 +134,7 @@ function mergeFindings(
     }
     merged.push(finding);
   }
-  return merged;
+  return sortFindingViews(merged);
 }
 
 function screenFromHash(): ScreenName {
@@ -141,10 +150,20 @@ function screenFromHash(): ScreenName {
     : 'overview';
 }
 
+function protectionLabelFor(
+  status: 'unprotected' | 'partial' | 'protected' | null,
+): string {
+  if (status === null) return 'No project';
+  if (status === 'protected') return 'Protected';
+  if (status === 'partial') return 'Partial';
+  return 'Unprotected';
+}
+
 /**
- * App shell: sidebar + top bar frame, shared scan state, and the native
- * project picker. In the desktop app scans run through the compiled bridge
- * sidecar; in browser preview the same screens replay mock data.
+ * App shell: sidebar + top bar frame, the project registry, shared scan
+ * state, and the native project picker / drag-and-drop. In the desktop app
+ * scans run through the compiled bridge sidecar; in browser preview the
+ * same screens replay mock data.
  */
 export function App() {
   const scan = useScan();
@@ -154,6 +173,11 @@ export function App() {
   const [keyStore] = useState(() => createKeyStore());
   const [reportTransport] = useState(() => createReportTransport());
   const [storage] = useState(() => defaultConsentStorage());
+  const [projectRegistry] = useState(() =>
+    createProjectRegistry({ seedPreview: true }),
+  );
+  const [projectWatch] = useState(() => createProjectWatchTransport());
+  const workspace = useProjects(projectRegistry, projectWatch);
   const [settings, setSettings] = useState<DesktopSettings>(() =>
     loadSettings(storage),
   );
@@ -164,16 +188,28 @@ export function App() {
   const [logicRan, setLogicRan] = useState(false);
   const [screen, setScreen] = useState<ScreenName>(screenFromHash);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
-  const [projectRoot, setProjectRoot] = useState<string | null>(null);
-  const [projectName, setProjectName] = useState<string>(() =>
-    typeof window !== 'undefined' && hasTauriInternals(window)
-      ? 'sample-project'
-      : MOCK_PROJECT_NAME,
-  );
   const previousStatusRef = useRef(scan.status);
 
   const inTauri =
     typeof window !== 'undefined' && hasTauriInternals(window);
+
+  const activeProject = workspace.activeProject;
+  const projectName =
+    activeProject?.displayName ?? (inTauri ? 'No project selected' : MOCK_PROJECT_NAME);
+  const projectRoot = scanRootFor(activeProject?.path);
+
+  // Which project a running scan belongs to. Captured at start so a project
+  // switch after completion cannot attribute the score to the wrong project.
+  const scanScopeRef = useRef<{
+    projectId: number;
+    path: string;
+    name: string;
+    shieldActive: boolean;
+    /** Invalidation generation when the scan started. */
+    staleGeneration: number;
+    /** Fingerprint of the tree as the scan found it, not as it ends. */
+    fingerprint: Promise<ProjectFingerprint | null>;
+  } | null>(null);
 
   const navigate = (next: ScreenName) => {
     setScreen(next);
@@ -193,12 +229,12 @@ export function App() {
       const finishedAt = scan.finishedAt ?? new Date();
       const durationMs = scan.durationMs ?? 0;
       const scanCounts = countFindingViews(scan.findings);
+      const scope = scanScopeRef.current;
       recordEntry({
         id: createRunId(),
         kind: 'scan',
-        projectKey: projectRoot ?? scan.report?.root ?? 'sample-web-app',
-        projectName:
-          scan.report !== null ? basenameOf(scan.report.root) : projectName,
+        projectKey: scope?.path ?? projectRoot ?? 'sample-web-app',
+        projectName: scope?.name ?? projectName,
         startedAt: scan.report?.startedAt ?? new Date(finishedAt.getTime() - durationMs).toISOString(),
         finishedAt: finishedAt.toISOString(),
         durationMs,
@@ -213,18 +249,59 @@ export function App() {
         providerId: null,
         modelId: null,
       });
+
+      if (scope !== null) {
+        void (async () => {
+          try {
+            const protectedFiles = await workspace.listProtectedFiles(scope.projectId);
+            const result = computeCloneRisk({
+              findings: scan.findings,
+              protectedFiles,
+              shieldActive: scope.shieldActive,
+            });
+            const fingerprint = await scope.fingerprint;
+            // A truncated or unusable walk is not a complete snapshot and
+            // must not become the stored scan baseline.
+            const fingerprintDigest =
+              fingerprint !== null &&
+              fingerprint.exists &&
+              fingerprint.isDirectory &&
+              !fingerprint.truncated
+                ? fingerprint.digest
+                : null;
+            await workspace.recordScanScore(
+              scope.projectId,
+              result,
+              fingerprintDigest,
+              scope.staleGeneration,
+            );
+          } catch {
+            // The workspace surfaces registry errors; the run itself is done.
+          }
+        })();
+      }
     }
     previousStatusRef.current = scan.status;
-    // recordEntry is stable enough via storage identity; projectName and
-    // projectRoot are captured for the entry snapshot at completion time.
+    // recordEntry is stable enough via storage identity; the scan scope is
+    // captured at start and project fields at completion time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scan.status, scan.findings, scan.report, scan.finishedAt, scan.durationMs, scan.totalFiles, projectName, projectRoot, storage]);
 
+  // Switching projects resets everything that belonged to the old one.
+  const previousProjectIdRef = useRef<number | null>(null);
   useEffect(() => {
-    if (scan.report !== null) {
-      setProjectName(basenameOf(scan.report.root));
-    }
-  }, [scan.report]);
+    const id = activeProject?.id ?? null;
+    if (previousProjectIdRef.current === id) return;
+    previousProjectIdRef.current = id;
+    scan.cancel();
+    setExtraFindings([]);
+    setLogicRan(false);
+    setSelectedIds(new Set());
+    workspace.dismissLastProtectDelta();
+    // Only identity changes reset the workspace; scan/workspace objects are
+    // rebuilt every render and must not retrigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProject?.id]);
 
   const mergedFindings = useMemo(
     () => mergeFindings(scan.findings, extraFindings),
@@ -244,13 +321,17 @@ export function App() {
   }, [scan.report]);
   const scanComplete = toolsNote === null;
 
-  // An incomplete scan with zero findings is not presented as clean or
-  // protected: coverage problems mean findings could have been missed.
+  // After a scan the session findings decide; before one, the registry's
+  // stored protection state is the honest thing to show.
   const protection: ProtectionStatus = scanDone
     ? counts.total > 0 || !scanComplete
       ? 'at-risk'
       : 'protected'
-    : 'not-scanned';
+    : activeProject !== null && activeProject.lastRiskScore !== null
+      ? activeProject.protectionStatus === 'protected'
+        ? 'protected'
+        : 'at-risk'
+      : 'not-scanned';
 
   const lastScan =
     scanDone && scan.finishedAt !== null
@@ -263,10 +344,62 @@ export function App() {
         }
       : null;
 
+  const lastScanLabel =
+    lastScan?.whenLabel ??
+    (activeProject !== null && activeProject.lastScanAt !== null
+      ? formatWhen(new Date(activeProject.lastScanAt))
+      : null);
+
+  const riskTrend = useMemo(
+    () => [...workspace.activeScores].reverse().map((entry) => entry.score),
+    [workspace.activeScores],
+  );
+
+  const dashboardLastProtect = useMemo(() => {
+    const entry = workspace.activeScores.find(
+      (score) => score.trigger === 'protect' && score.scoreBefore !== null,
+    );
+    return entry !== undefined && entry.scoreBefore !== null
+      ? { before: entry.scoreBefore, after: entry.score }
+      : null;
+  }, [workspace.activeScores]);
+
+  const protectScoreChange =
+    workspace.lastProtectDelta !== null &&
+    workspace.lastProtectDelta.projectId === activeProject?.id
+      ? {
+          before: workspace.lastProtectDelta.before,
+          after: workspace.lastProtectDelta.after,
+        }
+      : null;
+
+  const stale =
+    activeProject !== null && workspace.staleProjectIds.has(activeProject.id);
+
   const startScan = () => {
+    if (scan.status === 'running') {
+      navigate('scan');
+      return;
+    }
+    if (activeProject === null) {
+      void handleAddProject();
+      return;
+    }
+    if (activeProject.pathStatus === 'missing') {
+      navigate('overview');
+      return;
+    }
     setExtraFindings([]);
     setLogicRan(false);
-    scan.start(projectRoot);
+    scanScopeRef.current = {
+      projectId: activeProject.id,
+      path: activeProject.path,
+      name: activeProject.displayName,
+      shieldActive: activeProject.shieldActive,
+      staleGeneration: workspace.staleGeneration(activeProject.id),
+      fingerprint: projectWatch.fingerprint(activeProject.path),
+    };
+    scan.start(scanRootFor(activeProject.path));
     navigate('scan');
   };
 
@@ -288,7 +421,7 @@ export function App() {
     recordEntry({
       id: createRunId(),
       kind: 'logic-pass',
-      projectKey: projectRoot ?? scan.report?.root ?? 'sample-web-app',
+      projectKey: activeProject?.path ?? projectRoot ?? 'sample-web-app',
       projectName,
       startedAt: new Date(finishedAt.getTime() - info.durationMs).toISOString(),
       finishedAt: finishedAt.toISOString(),
@@ -319,7 +452,7 @@ export function App() {
     recordEntry({
       id: createRunId(),
       kind: 'protect',
-      projectKey: projectRoot ?? scan.report?.root ?? 'sample-web-app',
+      projectKey: activeProject?.path ?? projectRoot ?? 'sample-web-app',
       projectName,
       startedAt: new Date(finishedAt.getTime() - durationMs).toISOString(),
       finishedAt: finishedAt.toISOString(),
@@ -341,6 +474,36 @@ export function App() {
       providerId: null,
       modelId: null,
     });
+
+    if (activeProject === null) return;
+    const project = activeProject;
+    const findingsForScore = mergedFindings;
+    void (async () => {
+      try {
+        await workspace.saveProtectedFiles(
+          project.id,
+          [...new Set(selected.map((finding) => finding.file))],
+          outcome.build.buildId,
+        );
+        const protectedFiles = await workspace.listProtectedFiles(project.id);
+        const shieldActive =
+          outcome.build.injection === 'inline' ||
+          outcome.build.runtimeAsset !== null;
+        const result = computeCloneRisk({
+          findings: findingsForScore,
+          protectedFiles,
+          shieldActive,
+        });
+        await workspace.recordProtectScore(
+          project.id,
+          result,
+          project.lastRiskScore,
+        );
+      } catch {
+        // The protection itself succeeded; the score will catch up on the
+        // next scan if the registry write failed.
+      }
+    })();
   };
 
   const updateSettings = (patch: Partial<DesktopSettings>) => {
@@ -348,29 +511,55 @@ export function App() {
     setSettings(saveSettings(storage, next));
   };
 
-  const chooseProject = async () => {
-    if (!inTauri) return;
+  const pickFolder = async (title: string): Promise<string | null> => {
+    if (!inTauri) return null;
     try {
       const selected = await openDialog({
         directory: true,
         multiple: false,
-        title: 'Choose a project to scan',
+        title,
       });
-      if (typeof selected === 'string' && selected.length > 0 && selected !== projectRoot) {
-        // A new project invalidates everything from the old scan: cancel
-        // it, drop its extra findings and selection, and return scan
-        // status to idle until the new project is scanned.
-        scan.cancel();
-        setExtraFindings([]);
-        setLogicRan(false);
-        setSelectedIds(new Set());
-        setProjectRoot(selected);
-        setProjectName(basenameOf(selected));
-      }
+      return typeof selected === 'string' && selected.length > 0
+        ? selected
+        : null;
     } catch {
-      // Dialog unavailable: keep the current project selection.
+      return null;
     }
   };
+
+  const handleAddProject = async () => {
+    const selected = await pickFolder('Add a project folder');
+    if (selected === null) return;
+    const record = await workspace.addProject(selected);
+    if (record !== null) navigate('overview');
+  };
+
+  const handleRelocateProject = async (id: number) => {
+    const selected = await pickFolder('Locate the project folder');
+    if (selected === null) return;
+    await workspace.relocateProject(id, selected);
+  };
+
+  const handleRemoveProject = (id: number) => {
+    void workspace.removeProject(id);
+  };
+
+  const handleSelectProject = (id: number) => {
+    workspace.selectProject(id);
+    navigate('overview');
+  };
+
+  const dragging = useProjectDragDrop({
+    enabled: inTauri,
+    onDropPaths: (paths) => {
+      void (async () => {
+        for (const path of paths) {
+          await workspace.addProject(path);
+        }
+        navigate('overview');
+      })();
+    },
+  });
 
   const toggleFinding = (id: string) => {
     setSelectedIds((current) => {
@@ -395,17 +584,41 @@ export function App() {
             ? 'xREA Desktop'
             : 'xREA Desktop · browser preview (mock data)'
         }
+        projects={workspace.projects}
+        activeProjectId={activeProject?.id ?? null}
+        staleProjectIds={workspace.staleProjectIds}
+        canAddProject={inTauri}
         onNavigate={navigate}
+        onSelectProject={handleSelectProject}
+        onAddProject={() => void handleAddProject()}
+        onRemoveProject={handleRemoveProject}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           screenLabel={SCREEN_LABELS[screen]}
           protection={protection}
-          lastScanLabel={lastScan?.whenLabel ?? null}
+          lastScanLabel={lastScanLabel}
         />
 
         <main className="w-full px-4 py-6 md:px-6 lg:px-8">
+          {workspace.error !== null && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start justify-between gap-4 rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
+            >
+              <span>{workspace.error}</span>
+              <button
+                type="button"
+                onClick={workspace.clearError}
+                aria-label="Dismiss project error"
+                className="shrink-0 rounded p-0.5 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          )}
+
           {screen === 'overview' && (
             <DashboardScreen
               protection={protection}
@@ -415,12 +628,16 @@ export function App() {
                   ? 'Local analyzers on this device'
                   : 'Mock preview (browser)'
               }
-              findingSentence={findingSentenceFor(
-                scan.status,
-                scanDone ? counts.secrets : scan.counters.secrets,
-                scanDone ? counts.total : scan.foundFindings.length,
-                scanComplete,
-              )}
+              findingSentence={
+                scan.status === 'idle' && activeProject?.lastScanAt
+                  ? `Last scanned ${formatWhen(new Date(activeProject.lastScanAt))}. Rescan to refresh findings.`
+                  : findingSentenceFor(
+                      scan.status,
+                      scanDone ? counts.secrets : scan.counters.secrets,
+                      scanDone ? counts.total : scan.foundFindings.length,
+                      scanComplete,
+                    )
+              }
               stats={
                 scanDone
                   ? {
@@ -439,7 +656,28 @@ export function App() {
                     }
               }
               lastScan={lastScan}
+              lastScanLabel={lastScanLabel}
               selectedCount={selectedIds.size}
+              riskScore={activeProject?.lastRiskScore ?? null}
+              riskTrend={riskTrend}
+              protectionLabel={protectionLabelFor(
+                activeProject?.protectionStatus ?? null,
+              )}
+              stale={stale}
+              projectPath={activeProject?.path ?? ''}
+              projectMissing={activeProject?.pathStatus === 'missing'}
+              lastProtectDelta={dashboardLastProtect}
+              onRescan={startScan}
+              onRelocateProject={
+                activeProject !== null
+                  ? () => void handleRelocateProject(activeProject.id)
+                  : undefined
+              }
+              onRemoveProject={
+                activeProject !== null
+                  ? () => handleRemoveProject(activeProject.id)
+                  : undefined
+              }
               onScanProject={startScan}
               onViewResults={() => navigate('results')}
               onProtect={() => navigate('protect')}
@@ -459,7 +697,7 @@ export function App() {
               onStart={startScan}
               onCancel={scan.cancel}
               onViewResults={() => navigate('results')}
-              onChooseProject={inTauri ? () => void chooseProject() : undefined}
+              onChooseProject={inTauri ? () => void handleAddProject() : undefined}
             />
           )}
 
@@ -467,7 +705,7 @@ export function App() {
             <LogicReviewScreen
               hasScanned={scanDone}
               projectName={projectName}
-              projectKey={projectRoot ?? scan.report?.root ?? 'sample-web-app'}
+              projectKey={activeProject?.path ?? projectRoot ?? 'sample-web-app'}
               previewRoot={projectRoot}
               findings={scan.findings}
               previewTransport={previewTransport}
@@ -490,6 +728,7 @@ export function App() {
               selectedIds={selectedIds}
               protectTransport={protectTransport}
               defaultPreset={settings.protectionPreset}
+              scoreChange={protectScoreChange}
               onRunScan={startScan}
               onViewResults={() => navigate('results')}
               onProtectComplete={handleProtectComplete}
@@ -499,6 +738,8 @@ export function App() {
           {screen === 'reports' && (
             <ReportsScreen
               history={history}
+              projects={workspace.projects}
+              projectRegistry={projectRegistry}
               reportTransport={reportTransport}
               onClearHistory={() => {
                 clearHistory(storage);
@@ -533,6 +774,8 @@ export function App() {
           )}
         </main>
       </div>
+
+      <DragDropOverlay visible={dragging} />
     </div>
   );
 }

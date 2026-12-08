@@ -17,6 +17,7 @@ export type IconName =
   | 'chart'
   | 'key'
   | 'eye'
+  | 'plus'
   | 'x';
 
 const GLYPHS: Record<Exclude<IconName, 'mark'>, ReactNode> = {
@@ -102,6 +103,12 @@ const GLYPHS: Record<Exclude<IconName, 'mark'>, ReactNode> = {
     <>
       <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" />
       <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  plus: (
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
     </>
   ),
   x: (

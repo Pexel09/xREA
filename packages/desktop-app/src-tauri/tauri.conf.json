@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "xREA",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "identifier": "app.xrea.desktop",
   "build": {
-    "beforeDevCommand": "bun run build:bridge && bun run dev",
+    "beforeDevCommand": "bun run download:tools && bun run build:bridge && bun run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "bun run build:bridge && bun run build",
+    "beforeBuildCommand": "bun run download:tools && bun run build:bridge && bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -48,6 +48,7 @@
     "active": true,
     "targets": ["nsis"],
     "externalBin": ["binaries/xrea-bridge"],
+    "resources": ["binaries/tools/gitleaks.exe", "binaries/tools/GITLEAKS-LICENSE.txt"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

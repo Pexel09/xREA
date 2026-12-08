@@ -23,19 +23,26 @@ interface FakeToolsOptions {
   semgrepAvailable?: boolean;
 }
 
+function isToolCommand(command: string, tool: string): boolean {
+  // Normalize Windows separators and accept the optional executable suffix,
+  // so bare names, `C:\tools\tool.exe`, and `C:/tools/tool.exe` all match.
+  const name = command.replace(/\\/g, '/').split('/').pop() ?? '';
+  return name === tool || name === `${tool}.exe`;
+}
+
 function fakeRunner({ semgrepAvailable = true }: FakeToolsOptions): CommandRunner {
   return async (request: CommandRunRequest) => {
     const [command, ...args] = [request.command, ...request.args];
 
-    if (command === 'gitleaks' && args[0] === '--version') {
+    if (isToolCommand(command, 'gitleaks') && args[0] === '--version') {
       return runResult({ stdout: 'gitleaks version 8.28.0' });
     }
-    if (command === 'semgrep' && args[0] === '--version') {
+    if (isToolCommand(command, 'semgrep') && args[0] === '--version') {
       return semgrepAvailable
         ? runResult({ stdout: 'semgrep 1.100.0' })
         : runResult({ exitCode: null, spawnError: 'ENOENT' });
     }
-    if (command === 'gitleaks' && args[0] === 'detect') {
+    if (isToolCommand(command, 'gitleaks') && args[0] === 'detect') {
       const reportPath = args[args.indexOf('--report-path') + 1] ?? '';
       writeFileSync(
         reportPath,
@@ -52,7 +59,7 @@ function fakeRunner({ semgrepAvailable = true }: FakeToolsOptions): CommandRunne
       );
       return runResult({ exitCode: 1 });
     }
-    if (command === 'semgrep' && args[0] === 'scan') {
+    if (isToolCommand(command, 'semgrep') && args[0] === 'scan') {
       if (!semgrepAvailable) {
         return runResult({ exitCode: null, spawnError: 'ENOENT' });
       }

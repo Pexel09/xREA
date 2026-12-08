@@ -1,7 +1,8 @@
 import { FindingRow } from '../components/FindingRow';
 import { Icon } from '../components/Icon';
 import { PrimaryButton } from '../components/PrimaryButton';
-import type { FindingView } from '../results/findingView';
+import { RISK_TIERS, sortFindingViews } from '../results/findingView';
+import type { FindingView, RiskTier } from '../results/findingView';
 
 export interface ResultsScreenProps {
   findings: readonly FindingView[];
@@ -16,13 +17,11 @@ export interface ResultsScreenProps {
   onProtect?: () => void;
 }
 
-const LEGEND_BY_CATEGORY: Record<
-  FindingView['category'],
-  { label: string; dotClass: string }
-> = {
-  secret: { label: 'Secret', dotClass: 'bg-negative' },
-  vulnerability: { label: 'Vulnerability', dotClass: 'bg-warning' },
-  logic: { label: 'Logic flag', dotClass: 'bg-notice' },
+const LEGEND_BY_TIER: Record<RiskTier, { label: string; dotClass: string }> = {
+  critical: { label: 'Critical', dotClass: 'bg-negative' },
+  high: { label: 'High', dotClass: 'bg-warning' },
+  medium: { label: 'Medium', dotClass: 'bg-notice' },
+  low: { label: 'Low', dotClass: 'bg-faint' },
 };
 
 /**
@@ -42,9 +41,10 @@ export function ResultsScreen({
   onRunScan,
   onProtect,
 }: ResultsScreenProps) {
+  const orderedFindings = sortFindingViews(findings);
   const selectedCount = findings.filter((finding) => selectedIds.has(finding.id)).length;
-  const legend = (Object.keys(LEGEND_BY_CATEGORY) as Array<FindingView['category']>).filter(
-    (category) => findings.some((finding) => finding.category === category),
+  const legend = RISK_TIERS.filter((tier) =>
+    findings.some((finding) => finding.riskTier === tier),
   );
 
   return (
@@ -105,16 +105,16 @@ export function ResultsScreen({
             <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Legend">
-              {legend.map((category) => (
+              {legend.map((tier) => (
                 <li
-                  key={category}
+                  key={tier}
                   className="flex items-center gap-1.5 text-xs text-muted"
                 >
                   <span
                     aria-hidden="true"
-                    className={`size-2 rounded-full ${LEGEND_BY_CATEGORY[category].dotClass}`}
+                    className={`size-2 rounded-full ${LEGEND_BY_TIER[tier].dotClass}`}
                   />
-                  {LEGEND_BY_CATEGORY[category].label}
+                  {LEGEND_BY_TIER[tier].label}
                 </li>
               ))}
             </ul>
@@ -145,7 +145,7 @@ export function ResultsScreen({
             aria-label="Findings"
             className="divide-y divide-line/60 overflow-hidden rounded-[20px] bg-panel"
           >
-            {findings.map((finding) => (
+            {orderedFindings.map((finding) => (
               <FindingRow
                 key={finding.id}
                 finding={finding}
