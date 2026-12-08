@@ -24,7 +24,7 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.11",
     "husky": "^9.1.7",
     "turbo": "^2.5.0",
     "typescript": "^5.8.0",
