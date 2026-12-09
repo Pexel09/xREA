@@ -1,0 +1,31 @@
+{
+  "name": "xrea",
+  "owner": {
+    "name": "xREA contributors"
+  },
+  "metadata": {
+    "description": "xREA raises the cost of reverse engineering and casual cloning for web and software projects.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "xrea",
+      "source": "./",
+      "description": "Scan a project for shipped secrets and vulnerable patterns, protect sensitive modules with selective obfuscation plus a runtime shield, and report honestly what remains unprotected.",
+      "version": "0.1.0",
+      "author": {
+        "name": "xREA contributors"
+      },
+      "homepage": "https://github.com/Pexel09/xREA",
+      "repository": "https://github.com/Pexel09/xREA",
+      "license": "MIT",
+      "category": "security",
+      "tags": [
+        "security",
+        "obfuscation",
+        "reverse-engineering",
+        "secrets"
+      ]
+    }
+  ]
+}

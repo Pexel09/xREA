@@ -1,0 +1,18 @@
+{
+  "name": "xrea",
+  "version": "0.1.0",
+  "description": "Make a project clone-resistant with xREA: scan, triage, protect, verify, and report honestly.",
+  "author": {
+    "name": "xREA contributors"
+  },
+  "homepage": "https://github.com/Pexel09/xREA",
+  "repository": "https://github.com/Pexel09/xREA",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "obfuscation",
+    "reverse-engineering",
+    "secrets",
+    "claude-code-skill"
+  ]
+}
