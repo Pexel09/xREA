@@ -62,6 +62,12 @@ export function ProtectScreen({
   const [protectLoading, setProtectLoading] = useState(false);
   const [protectError, setProtectError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ProtectOutcome | null>(null);
+  // Captured with the outcome: a later selection change must not rewrite
+  // what the completed pass did or did not cover. Null means the build did
+  // not record file coverage at all.
+  const [outcomeUncoveredCount, setOutcomeUncoveredCount] = useState<
+    number | null
+  >(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   // Bumped whenever the inputs a preview was built for change (or this
   // screen unmounts) so a pending preview cannot restore stale state.
@@ -134,6 +140,13 @@ export function ProtectScreen({
         previewToken === '' ? undefined : previewToken,
       );
       setPreview(null);
+      setOutcomeUncoveredCount(
+        result.protectedFiles === undefined
+          ? null
+          : findings.filter(
+              (finding) => !result.protectedFiles?.includes(finding.file),
+            ).length,
+      );
       setOutcome(result);
       onProtectComplete?.(result, selected);
     } catch (error) {
@@ -403,6 +416,31 @@ export function ProtectScreen({
                     Previous config kept as {outcome.backupFile}.
                   </p>
                 )}
+                {outcome.guidanceFile !== null &&
+                  outcome.guidanceFile !== undefined &&
+                  (outcome.guidanceWarning === null ||
+                    outcome.guidanceWarning === undefined) && (
+                    <p className="mt-1 text-xs text-faint">
+                      {outcome.guidanceCreated === true ? 'Created' : 'Updated'}{' '}
+                      {outcome.guidanceFile} with rules for future AI-assisted
+                      sessions.
+                    </p>
+                  )}
+                {outcome.guidanceWarning !== null &&
+                  outcome.guidanceWarning !== undefined && (
+                    <p className="mt-1 text-xs leading-5 text-warning">
+                      {outcome.guidanceWarning}
+                    </p>
+                  )}
+                <p className="mt-3 text-xs leading-5 text-faint">
+                  Obfuscation raises the cost of reverse engineering; it does
+                  not make this code impossible to inspect.{' '}
+                  {outcomeUncoveredCount === null
+                    ? 'File coverage was not recorded for this build; re-scan to confirm.'
+                    : outcomeUncoveredCount > 0
+                      ? `${outcomeUncoveredCount} ${outcomeUncoveredCount === 1 ? 'finding was' : 'findings were'} not covered by this pass.`
+                      : 'Re-scan to confirm nothing else is outstanding.'}
+                </p>
               </section>
             )}
 

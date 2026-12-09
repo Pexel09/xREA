@@ -135,6 +135,39 @@ describe('scanProject', () => {
     expect(report.filesEnumerated).toBe(1);
   });
 
+  it('suppresses an ignored finding only when the entry carries a reason', async () => {
+    const dir = makeProjectDir();
+    writeFileSync(
+      join(dir, '.xreaignore'),
+      'src/config.ts # generated test fixture, tracked in issue #12\n',
+    );
+    const report = await scanProject(dir, { runner: fakeRunner({}) });
+
+    expect(report.items.map((item) => item.file)).toEqual(['src/unsafe.ts']);
+    expect(report.ignoredItems).toEqual([
+      expect.objectContaining({
+        file: 'src/config.ts',
+        line: 8,
+        reason: 'generated test fixture, tracked in issue #12',
+      }),
+    ]);
+    expect(report.summary.totalItems).toBe(1);
+  });
+
+  it('keeps a finding when the ignore entry has no reason and warns', async () => {
+    const dir = makeProjectDir();
+    writeFileSync(join(dir, '.xreaignore'), 'src/config.ts\n');
+    const report = await scanProject(dir, { runner: fakeRunner({}) });
+
+    expect(report.items.map((item) => item.file)).toEqual([
+      'src/config.ts',
+      'src/unsafe.ts',
+    ]);
+    expect(report.ignoredItems).toEqual([]);
+    expect(report.ignoreWarnings[0]).toContain('src/config.ts');
+    expect(report.ignoreWarnings[0]).toContain('# reason');
+  });
+
   it('still succeeds when one tool is unavailable', async () => {
     const dir = makeProjectDir();
     const report = await scanProject(dir, {

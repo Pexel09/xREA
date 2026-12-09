@@ -41,6 +41,8 @@ export const protectOutcomeSchema = z.object({
   configFile: z.string(),
   backupFile: z.string().nullable(),
   addedTargetNames: z.array(z.string()),
+  /** Requested files actually covered by a matched build target. */
+  protectedFiles: z.array(z.string()).optional(),
   build: z.object({
     buildId: z.string(),
     configHash: z.string(),
@@ -61,6 +63,10 @@ export const protectOutcomeSchema = z.object({
     reportPath: z.string(),
     outDir: z.string(),
   }),
+  /** Guidance written into CLAUDE.md / AGENTS.md after the pass. */
+  guidanceFile: z.string().nullable().optional(),
+  guidanceCreated: z.boolean().optional(),
+  guidanceWarning: z.string().nullable().optional(),
 });
 export type ProtectOutcome = z.infer<typeof protectOutcomeSchema>;
 
@@ -132,6 +138,7 @@ export function createMockProtectTransport(): ProtectTransport {
         configFile: 'shield.config.ts',
         backupFile: null,
         addedTargetNames: targets.map((target) => target.name),
+        protectedFiles: [...new Set(findings.map((finding) => finding.file))],
         build: {
           buildId: 'mock-build-1',
           configHash: 'mock-config-hash',
@@ -150,6 +157,9 @@ export function createMockProtectTransport(): ProtectTransport {
           reportPath: '.xrea/builds/mock-build-1/report.json',
           outDir: 'dist',
         },
+        guidanceFile: 'CLAUDE.md',
+        guidanceCreated: true,
+        guidanceWarning: null,
       };
       } finally {
         activeRoots.delete(key);

@@ -31,6 +31,8 @@ export interface ProjectWatchTransport {
   /** Resolves to a stop function. Calling it stops the OS watch. */
   watch: (root: string, onChanged: () => void) => Promise<() => void>;
   unwatch: () => Promise<void>;
+  /** Opens the folder in the OS file manager (desktop only). */
+  reveal: (path: string) => Promise<void>;
 }
 
 type InvokeFn = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -52,6 +54,7 @@ export function createNoopProjectWatch(): ProjectWatchTransport {
       return () => {};
     },
     async unwatch() {},
+    async reveal() {},
   };
 }
 
@@ -178,6 +181,12 @@ export function createTauriProjectWatch(
       } catch {
         // Nothing to stop if the watcher is already gone.
       }
+    },
+
+    async reveal(path) {
+      // Not queued with watch transitions: opening Explorer is independent
+      // of which project is currently watched.
+      await invokeFn('reveal_project', { path });
     },
   };
 }

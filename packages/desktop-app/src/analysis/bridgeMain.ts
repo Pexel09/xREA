@@ -14,6 +14,7 @@ import {
 } from '../llm/ollama.js';
 import { buildPreview, previewPayloadSchema } from '../llm/preview.js';
 import type { PreviewPayload } from '../llm/preview.js';
+import { updateAgentGuidance } from './agentGuidance.js';
 import {
   buildConfigPreview,
   ProtectError,
@@ -383,8 +384,44 @@ export async function runProtectMode(args: string[]): Promise<number> {
   try {
     const { files, preset, previewToken } = protectRequestFromStdin();
     const result = await runProtect(root, files, preset, previewToken);
+    // The protection itself already succeeded; guidance problems are
+    // reported alongside the outcome, never turned into a failed pass.
+    let guidanceFile: string | null = null;
+    let guidanceCreated = false;
+    let guidanceWarning: string | null = null;
+    if (result.protectedFiles.length === 0) {
+      // Empty coverage usually means the build could not report which
+      // modules it transformed. Do not replace an existing rules section
+      // with "no files were recorded".
+      guidanceWarning =
+        'No protected files were recorded by this build, so the agent guidance file was left unchanged.';
+    } else {
+      try {
+        const guidance = updateAgentGuidance(root, {
+          // Only files the build actually covered, not everything requested.
+          protectedFiles: result.protectedFiles,
+          configFile: result.configFile,
+          buildId: result.build.buildId,
+        });
+        guidanceFile = guidance.file;
+        guidanceCreated = guidance.created;
+        guidanceWarning = guidance.warning;
+      } catch (error) {
+        guidanceWarning = `The agent guidance file could not be updated: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`;
+      }
+    }
     process.stdout.write(
-      `${JSON.stringify({ type: 'protect-result', result })}\n`,
+      `${JSON.stringify({
+        type: 'protect-result',
+        result: {
+          ...result,
+          guidanceFile,
+          guidanceCreated,
+          guidanceWarning,
+        },
+      })}\n`,
     );
     return 0;
   } catch (error) {

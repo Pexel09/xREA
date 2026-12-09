@@ -24,6 +24,14 @@ export interface ReportDocument {
   findings: RunHistoryEntry['findings'];
   protection: RunHistoryEntry['protection'];
   fileHashes: Array<{ fileName: string; sha256: string }>;
+  /** Findings in this run not covered by its recorded protection pass. */
+  stillUnprotected: Array<{
+    file: string;
+    title: string;
+    riskTier: string | null;
+  }>;
+  /** What this report cannot claim, stated in every export. */
+  limitations: string[];
   warnings: string[];
 }
 
@@ -35,6 +43,37 @@ export function buildReportDocument(
   const warnings: string[] = [];
   if (entry.protection !== null && manifest === null) {
     warnings.push('Manifest file could not be read; file hashes omitted.');
+  }
+
+  // Unknown coverage (no protection pass, or an entry written before the
+  // field existed) is not the same as recorded zero coverage: only the
+  // latter lets this report label every finding as unprotected.
+  const recordedFiles = entry.protection?.protectedFiles;
+  const coverageKnown = recordedFiles !== undefined;
+  const protectedFiles = new Set(recordedFiles ?? []);
+  const stillUnprotected = coverageKnown
+    ? entry.findings
+        .filter((finding) => !protectedFiles.has(finding.file))
+        .map((finding) => ({
+          file: finding.file,
+          title: finding.title,
+          riskTier: finding.riskTier ?? null,
+        }))
+    : [];
+  const limitations = [
+    'Obfuscation and the runtime shield raise the cost of reverse engineering; they do not make this code impossible to inspect or copy.',
+  ];
+  if (!coverageKnown) {
+    limitations.push(
+      'This run recorded no protection coverage, so the protection status of its findings cannot be established from this report.',
+    );
+  } else if (stillUnprotected.length > 0) {
+    limitations.push(
+      `${stillUnprotected.length} finding(s) are not covered by the recorded protection pass; see stillUnprotected.`,
+    );
+  }
+  if (coverageKnown && recordedFiles.length === 0) {
+    limitations.push('No protected files were recorded for this run.');
   }
 
   return {
@@ -51,6 +90,8 @@ export function buildReportDocument(
     findings: entry.findings,
     protection: entry.protection,
     fileHashes: manifest?.assets ?? [],
+    stillUnprotected,
+    limitations,
     warnings,
   };
 }

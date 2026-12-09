@@ -13,7 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 /// Directories that are generated or not part of the shipped source. Kept in
@@ -194,6 +194,60 @@ pub fn path_is_directory(path: String) -> bool {
     Path::new(&path).is_dir()
 }
 
+/// Opens a registered project folder in the OS file manager. Only existing
+/// directories are revealed, so a stale registry row cannot launch an
+/// arbitrary path. The child is spawned, not waited on: the Windows
+/// `explorer` process returns a nonzero exit code even when it succeeds.
+#[tauri::command]
+pub async fn reveal_project(path: String) -> Result<(), String> {
+    let candidate = PathBuf::from(&path);
+    if !candidate.is_dir() {
+        return Err("The project folder no longer exists.".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut child = std::process::Command::new("explorer")
+            .arg(&candidate)
+            .spawn()
+            .map_err(|error| format!("Could not open the project folder: {error}"))?;
+        // Explorer reports failure even when it opened the folder, so its
+        // status is meaningless; reap it off-thread and keep the command
+        // responsive without leaking an unreaped process handle.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let launcher = "open";
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let launcher = "xdg-open";
+
+        // Unlike Explorer, these launchers return a meaningful status, so a
+        // failure is reported through the command result instead of dropped.
+        // `status()` blocks until the launcher exits, so it runs off Tauri's
+        // main thread.
+        tauri::async_runtime::spawn_blocking(move || {
+            let status = std::process::Command::new(launcher)
+                .arg(&candidate)
+                .status()
+                .map_err(|error| format!("Could not open the project folder: {error}"))?;
+            if !status.success() {
+                return Err(format!(
+                    "Could not open the project folder: {launcher} exited with {status}."
+                ));
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+}
+
 /// Fingerprints the project tree without following symlinks or walking
 /// generated directories. Async so a large project does not block the UI.
 #[tauri::command]
@@ -361,6 +415,69 @@ pub async fn record_project_score(
     Ok(inserted.last_insert_rowid())
 }
 
+/// One project's sidebar placement: group membership and explicit order.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPlacement {
+    id: i64,
+    group_id: Option<i64>,
+    sort_order: i64,
+}
+
+/// Persists a whole drag-and-drop arrangement in one transaction on one
+/// pooled connection: any failed update rolls every membership/order change
+/// back, success commits them together.
+#[tauri::command]
+pub async fn arrange_projects(
+    db_instances: tauri::State<'_, tauri_plugin_sql::DbInstances>,
+    arrangement: Vec<ProjectPlacement>,
+) -> Result<(), String> {
+    let instances = db_instances.0.read().await;
+    let pool = match instances.get("sqlite:xrea.db") {
+        Some(tauri_plugin_sql::DbPool::Sqlite(pool)) => pool,
+        None => return Err("The project database is not open.".to_string()),
+    };
+
+    let mut transaction = pool.begin().await.map_err(|error| error.to_string())?;
+    for placement in arrangement {
+        sqlx::query("UPDATE projects SET group_id = ?, sort_order = ? WHERE id = ?")
+            .bind(placement.group_id)
+            .bind(placement.sort_order)
+            .bind(placement.id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    transaction.commit().await.map_err(|error| error.to_string())
+}
+
+/// Deletes a group and ungroups its projects atomically. The explicit
+/// UPDATE keeps connections that do not enforce foreign keys correct.
+#[tauri::command]
+pub async fn delete_project_group(
+    db_instances: tauri::State<'_, tauri_plugin_sql::DbInstances>,
+    group_id: i64,
+) -> Result<(), String> {
+    let instances = db_instances.0.read().await;
+    let pool = match instances.get("sqlite:xrea.db") {
+        Some(tauri_plugin_sql::DbPool::Sqlite(pool)) => pool,
+        None => return Err("The project database is not open.".to_string()),
+    };
+
+    let mut transaction = pool.begin().await.map_err(|error| error.to_string())?;
+    sqlx::query("UPDATE projects SET group_id = NULL WHERE group_id = ?")
+        .bind(group_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
+    sqlx::query("DELETE FROM project_groups WHERE id = ?")
+        .bind(group_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
+    transaction.commit().await.map_err(|error| error.to_string())
+}
+
 /// Stops watching the open project, if any.
 #[tauri::command]
 pub fn unwatch_project() -> Result<(), String> {
@@ -427,5 +544,17 @@ mod tests {
         assert!(is_ignored(Path::new("node_modules/pkg/index.js")));
         assert!(is_ignored(Path::new(".XREA/build.json")));
         assert!(!is_ignored(Path::new("src/index.ts")));
+    }
+
+    #[test]
+    fn reveal_refuses_a_missing_folder() {
+        let missing = std::env::temp_dir()
+            .join(format!("xrea-missing-{}", std::process::id()))
+            .join("definitely-absent");
+        let error = tauri::async_runtime::block_on(reveal_project(
+            missing.to_string_lossy().into_owned(),
+        ))
+        .unwrap_err();
+        assert!(error.contains("no longer exists"));
     }
 }

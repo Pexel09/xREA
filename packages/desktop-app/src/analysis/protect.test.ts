@@ -109,6 +109,7 @@ describe('bridge protect mode (live CLI build)', () => {
     const result = first.message.result as {
       backupFile: string | null;
       addedTargetNames: string[];
+      protectedFiles: string[];
       build: {
         matchedModules: number;
         targets: Array<{ name: string; matchedModules: number }>;
@@ -117,7 +118,9 @@ describe('bridge protect mode (live CLI build)', () => {
     expect(result.backupFile).toBeNull();
     expect(result.addedTargetNames).toEqual(['features-payment']);
     expect(result.build.targets[0]?.matchedModules).toBeGreaterThanOrEqual(1);
+    expect(result.protectedFiles).toContain('src/features/payment/pricing.ts');
     expect(existsSync(join(workDir, 'shield.config.ts'))).toBe(true);
+    expect(existsSync(join(workDir, 'CLAUDE.md'))).toBe(true);
 
     const assetsDir = join(workDir, 'dist', 'assets');
     const bundleText = readdirSync(assetsDir)

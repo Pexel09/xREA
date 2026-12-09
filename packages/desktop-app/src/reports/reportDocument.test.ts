@@ -49,6 +49,8 @@ describe('buildReportDocument', () => {
       { fileName: 'assets/index-abc.js', sha256: 'beef' },
     ]);
     expect(doc.warnings).toEqual([]);
+    expect(doc.stillUnprotected).toEqual([]);
+    expect(doc.limitations[0]).toMatch(/do not make this code impossible to\s+inspect/);
   });
 
   it('warns when the manifest could not be read', () => {
@@ -56,5 +58,48 @@ describe('buildReportDocument', () => {
 
     expect(doc.fileHashes).toEqual([]);
     expect(doc.warnings).toHaveLength(1);
+  });
+
+  it('lists findings the protection pass did not cover', () => {
+    const doc = buildReportDocument(
+      {
+        ...entry,
+        protection: entry.protection === null ? null : { ...entry.protection, protectedFiles: [] },
+      },
+      null,
+    );
+
+    expect(doc.stillUnprotected).toEqual([
+      { file: 'src/config.ts', title: 'Hardcoded API key', riskTier: null },
+    ]);
+    expect(doc.limitations.join(' ')).toContain('not covered by the recorded protection pass');
+    expect(doc.limitations.join(' ')).toContain('No protected files were recorded');
+  });
+
+  it('says so when the run recorded no protection at all', () => {
+    const doc = buildReportDocument(
+      { ...entry, kind: 'scan', protection: null },
+      null,
+    );
+    expect(doc.limitations.join(' ')).toContain('no protection coverage');
+    expect(doc.stillUnprotected).toEqual([]);
+  });
+
+  it('keeps unknown coverage distinct from recorded zero coverage', () => {
+    const doc = buildReportDocument(
+      {
+        ...entry,
+        protection: {
+          ...entry.protection!,
+          protectedFiles: undefined as unknown as string[],
+        },
+      },
+      null,
+    );
+    expect(doc.stillUnprotected).toEqual([]);
+    expect(doc.limitations.join(' ')).toContain('cannot be established');
+    expect(doc.limitations.join(' ')).not.toContain(
+      'No protected files were recorded',
+    );
   });
 });

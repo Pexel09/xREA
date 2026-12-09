@@ -28,10 +28,41 @@ describe('listProjectFiles', () => {
     expect(files).toEqual(['README.md', 'src/main.ts', 'src/nested/b.tsx']);
   });
 
-  it('respects the maxFiles cap deterministically', async () => {
+  it('respects the maxFiles cap deterministically and reports truncation', async () => {
     const root = makeTree();
-    const files = await listProjectFiles(root, { maxFiles: 2 });
+    const truncated: number[] = [];
+    const files = await listProjectFiles(root, {
+      maxFiles: 2,
+      onTruncated: (max) => truncated.push(max),
+    });
 
     expect(files).toEqual(['README.md', 'src/main.ts']);
+    expect(truncated).toEqual([2]);
+  });
+
+  it('does not report truncation when every file fits', async () => {
+    const root = makeTree();
+    const truncated: number[] = [];
+    await listProjectFiles(root, { onTruncated: (max) => truncated.push(max) });
+
+    expect(truncated).toEqual([]);
+  });
+
+  it('does not report truncation for excluded entries after the cap', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'xrea-list-excluded-'));
+    mkdirSync(join(root, 'node_modules'));
+    writeFileSync(join(root, 'aaa.ts'), 'a();\n');
+    writeFileSync(join(root, 'bbb.ts'), 'b();\n');
+    writeFileSync(join(root, 'ccc.ts'), 'c();\n');
+    writeFileSync(join(root, 'node_modules', 'dep.js'), 'dep();\n');
+
+    const truncated: number[] = [];
+    const files = await listProjectFiles(root, {
+      maxFiles: 3,
+      onTruncated: (max) => truncated.push(max),
+    });
+
+    expect(files).toEqual(['aaa.ts', 'bbb.ts', 'ccc.ts']);
+    expect(truncated).toEqual([]);
   });
 });

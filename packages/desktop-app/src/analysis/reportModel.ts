@@ -65,6 +65,15 @@ export const scanSummarySchema = z.object({
 });
 export type ScanSummary = z.infer<typeof scanSummarySchema>;
 
+/** A finding suppressed by `.xreaignore`, kept in the report for auditability. */
+export const ignoredItemSchema = z.object({
+  id: z.string().min(1),
+  file: z.string().min(1),
+  line: z.number().int().positive(),
+  reason: z.string().min(1),
+});
+export type IgnoredItem = z.infer<typeof ignoredItemSchema>;
+
 export const scanReportSchema = z.object({
   schemaVersion: z.literal(1),
   root: z.string().min(1),
@@ -72,6 +81,12 @@ export const scanReportSchema = z.object({
   durationMs: z.number().int().nonnegative(),
   filesEnumerated: z.number().int().nonnegative(),
   items: z.array(analysisItemSchema),
+  /** Scanner-level caveats (for example a truncated file enumeration). */
+  warnings: z.array(z.string()).default([]),
+  /** Findings `.xreaignore` suppressed, with the reason that suppressed them. */
+  ignoredItems: z.array(ignoredItemSchema).default([]),
+  /** Entries refused or unreadable: suppression was never silent. */
+  ignoreWarnings: z.array(z.string()).default([]),
   tools: z.array(toolStatusSchema),
   summary: scanSummarySchema,
 });

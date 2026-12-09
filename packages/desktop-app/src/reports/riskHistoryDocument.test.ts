@@ -4,6 +4,8 @@ import type { ProjectRecord, RiskScoreRecord } from '../projects/projectRegistry
 
 const project: ProjectRecord = {
   id: 7,
+  groupId: null,
+  sortOrder: 0,
   path: 'C:\\Work\\App',
   displayName: 'App',
   addedAt: '2026-12-08T08:00:00.000Z',
@@ -62,7 +64,10 @@ describe('buildRiskHistoryDocument', () => {
       latestScore: 14,
       bestScore: 14,
       latestBeforeAfter: { before: 78, after: 14 },
+      latestUnprotectedSensitiveFiles: 0,
+      latestShieldActive: true,
     });
+    expect(document.limitations[0]).toMatch(/not proof of safety/);
     expect(document.entries[0]?.delta).toBe(-64);
     expect(document.entries[1]?.delta).toBeNull();
     expect(document.entries[0]?.findings).toEqual({

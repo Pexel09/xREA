@@ -34,8 +34,13 @@ export interface RiskHistoryDocument {
     latestScore: number | null;
     bestScore: number | null;
     latestBeforeAfter: { before: number; after: number } | null;
+    /** What the latest recorded run still left exposed. */
+    latestUnprotectedSensitiveFiles: number | null;
+    latestShieldActive: boolean | null;
   };
   entries: RiskHistoryEntry[];
+  /** Why the score is not a safety guarantee, stated in every export. */
+  limitations: string[];
 }
 
 export function buildRiskHistoryDocument(
@@ -69,6 +74,32 @@ export function buildRiskHistoryDocument(
     entries.find(
       (entry) => entry.trigger === 'protect' && entry.scoreBefore !== null,
     ) ?? null;
+  const latest = entries[0] ?? null;
+  const limitations = [
+    'A low score is not proof of safety: it reflects only the findings, protected files, and shield state recorded at that time.',
+  ];
+  if (latest !== null) {
+    if (latest.unprotectedSensitiveFiles > 0) {
+      limitations.push(
+        `${latest.unprotectedSensitiveFiles} sensitive file(s) had no recorded protection in the latest run.`,
+      );
+    }
+    if (!latest.shieldActive) {
+      limitations.push(
+        'The runtime shield was not active in the latest recorded run.',
+      );
+    }
+    const unresolved =
+      latest.findings.critical +
+      latest.findings.high +
+      latest.findings.medium +
+      latest.findings.low;
+    if (unresolved > 0) {
+      limitations.push(
+        `${unresolved} finding(s) were unresolved in the latest run.`,
+      );
+    }
+  }
 
   return {
     schemaVersion: 1,
@@ -91,7 +122,11 @@ export function buildRiskHistoryDocument(
               after: latestBeforeAfter.score,
             }
           : null,
+      latestUnprotectedSensitiveFiles:
+        latest === null ? null : latest.unprotectedSensitiveFiles,
+      latestShieldActive: latest === null ? null : latest.shieldActive,
     },
     entries,
+    limitations,
   };
 }

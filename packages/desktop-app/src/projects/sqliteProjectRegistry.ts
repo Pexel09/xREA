@@ -4,13 +4,19 @@ import { z } from 'zod';
 import {
   normalizeProjectPath,
   projectDisplayName,
+  projectGroupRecordSchema,
   projectPathKey,
   projectRecordSchema,
   protectionStatusFor,
   riskScoreRecordSchema,
 } from './projectRegistry';
-import type { ProjectRecord, RiskScoreRecord } from './projectRegistry';
 import type {
+  ProjectGroupRecord,
+  ProjectRecord,
+  RiskScoreRecord,
+} from './projectRegistry';
+import type {
+  ProjectArrangement,
   ProjectRegistryTransport,
   RecordScoreInput,
 } from './projectRegistryClient';
@@ -38,6 +44,7 @@ function database(): Promise<Database> {
 
 const projectRowSchema = z.object({
   id: z.number().int().positive(),
+  group_id: z.number().int().positive().nullable(),
   path: z.string().min(1),
   display_name: z.string().min(1),
   added_at: z.string().min(1),
@@ -48,6 +55,15 @@ const projectRowSchema = z.object({
   shield_active: z.number().int(),
   last_scan_fingerprint: z.string().nullable(),
   path_status: z.string(),
+  sort_order: z.number().int().nonnegative(),
+});
+
+const groupRowSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().min(1),
+  sort_order: z.number().int().nonnegative(),
+  collapsed: z.number().int(),
+  created_at: z.string().min(1),
 });
 
 const riskScoreRowSchema = z.object({
@@ -70,6 +86,7 @@ function toProject(row: unknown): ProjectRecord {
   const parsed = projectRowSchema.parse(row);
   return projectRecordSchema.parse({
     id: parsed.id,
+    groupId: parsed.group_id,
     path: parsed.path,
     displayName: parsed.display_name,
     addedAt: parsed.added_at,
@@ -80,7 +97,27 @@ function toProject(row: unknown): ProjectRecord {
     shieldActive: parsed.shield_active === 1,
     lastScanFingerprint: parsed.last_scan_fingerprint,
     pathStatus: parsed.path_status,
+    sortOrder: parsed.sort_order,
   });
+}
+
+function toGroup(row: unknown): ProjectGroupRecord {
+  const parsed = groupRowSchema.parse(row);
+  return projectGroupRecordSchema.parse({
+    id: parsed.id,
+    name: parsed.name,
+    sortOrder: parsed.sort_order,
+    collapsed: parsed.collapsed === 1,
+    createdAt: parsed.created_at,
+  });
+}
+
+function validName(name: string, what: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`${what} cannot be empty.`);
+  }
+  return trimmed;
 }
 
 function toScore(row: unknown): RiskScoreRecord {
@@ -133,8 +170,10 @@ export function createSqliteProjectRegistry(): ProjectRegistryTransport {
 
     async listProjects() {
       const db = await database();
+      // Ungrouped rows first (they render above groups), then tree order.
       const rows = await db.select<unknown[]>(
-        'SELECT * FROM projects ORDER BY COALESCE(last_opened_at, added_at) DESC, id DESC',
+        `SELECT * FROM projects
+         ORDER BY group_id IS NOT NULL, group_id, sort_order, id`,
       );
       return rows.map(toProject);
     },
@@ -159,10 +198,13 @@ export function createSqliteProjectRegistry(): ProjectRegistryTransport {
         displayName !== undefined && displayName.trim().length > 0
           ? displayName.trim()
           : projectDisplayName(normalized);
+      const orderRows = await db.select<Array<{ next: number }>>(
+        'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM projects WHERE group_id IS NULL',
+      );
       try {
         await db.execute(
-          'INSERT INTO projects (path, display_name, added_at, last_opened_at, path_status) VALUES ($1, $2, $3, $4, $5)',
-          [normalized, name, now, now, 'ok'],
+          'INSERT INTO projects (path, display_name, added_at, last_opened_at, path_status, sort_order) VALUES ($1, $2, $3, $4, $5, $6)',
+          [normalized, name, now, now, 'ok', orderRows[0]?.next ?? 0],
         );
       } catch (error) {
         // A case-variant of the same Windows path won the race: reuse it.
@@ -314,6 +356,93 @@ export function createSqliteProjectRegistry(): ProjectRegistryTransport {
         'UPDATE projects SET last_scan_fingerprint = $1 WHERE id = $2',
         [fingerprint, projectId],
       );
+    },
+
+    async renameProject(id, displayName) {
+      const name = validName(displayName, 'Project name');
+      const db = await database();
+      const updated = await db.execute(
+        'UPDATE projects SET display_name = $1 WHERE id = $2',
+        [name, id],
+      );
+      if (updated.rowsAffected === 0) {
+        throw new Error('The project is no longer registered.');
+      }
+      const rows = await db.select<unknown[]>(
+        'SELECT * FROM projects WHERE id = $1 LIMIT 1',
+        [id],
+      );
+      const row = rows[0];
+      if (row === undefined) {
+        throw new Error('The project is no longer registered.');
+      }
+      return toProject(row);
+    },
+
+    async listGroups() {
+      const db = await database();
+      const rows = await db.select<unknown[]>(
+        'SELECT * FROM project_groups ORDER BY sort_order ASC, id ASC',
+      );
+      return rows.map(toGroup);
+    },
+
+    async createGroup(name) {
+      const groupName = validName(name, 'Group name');
+      const db = await database();
+      const orderRows = await db.select<Array<{ next: number }>>(
+        'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM project_groups',
+      );
+      const result = await db.execute(
+        'INSERT INTO project_groups (name, sort_order, collapsed, created_at) VALUES ($1, $2, 0, $3)',
+        [groupName, orderRows[0]?.next ?? 0, new Date().toISOString()],
+      );
+      const rows = await db.select<unknown[]>(
+        'SELECT * FROM project_groups WHERE id = $1 LIMIT 1',
+        [result.lastInsertId],
+      );
+      const row = rows[0];
+      if (row === undefined) {
+        throw new Error('The group could not be created.');
+      }
+      return toGroup(row);
+    },
+
+    async renameGroup(id, name) {
+      const groupName = validName(name, 'Group name');
+      const db = await database();
+      const updated = await db.execute(
+        'UPDATE project_groups SET name = $1 WHERE id = $2',
+        [groupName, id],
+      );
+      if (updated.rowsAffected === 0) {
+        throw new Error('The group no longer exists.');
+      }
+    },
+
+    async deleteGroup(id) {
+      // Rust ungroups and deletes in one transaction on one connection, so
+      // neither statement can survive the other's failure.
+      await invoke('delete_project_group', { groupId: id });
+    },
+
+    async setGroupCollapsed(id, collapsed) {
+      const db = await database();
+      await db.execute(
+        'UPDATE project_groups SET collapsed = $1 WHERE id = $2',
+        [collapsed ? 1 : 0, id],
+      );
+    },
+
+    async arrangeProjects(arrangement: readonly ProjectArrangement[]) {
+      // One Rust transaction on one connection: all or nothing.
+      await invoke('arrange_projects', {
+        arrangement: arrangement.map((entry, index) => ({
+          id: entry.id,
+          groupId: entry.groupId,
+          sortOrder: index,
+        })),
+      });
     },
   };
 }

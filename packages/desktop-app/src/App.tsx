@@ -34,6 +34,7 @@ import { createProjectWatchTransport } from './projects/projectWatch';
 import type { ProjectFingerprint } from './projects/projectWatch';
 import { useProjects } from './projects/useProjects';
 import { useProjectDragDrop } from './projects/useProjectDragDrop';
+import { pickFolder as pickFolderWith } from './projects/folderPicker';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { LogicReviewScreen } from './screens/LogicReviewScreen';
 import { ProtectScreen } from './screens/ProtectScreen';
@@ -188,6 +189,7 @@ export function App() {
   const [logicRan, setLogicRan] = useState(false);
   const [screen, setScreen] = useState<ScreenName>(screenFromHash);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [pickerError, setPickerError] = useState<string | null>(null);
   const previousStatusRef = useRef(scan.status);
 
   const inTauri =
@@ -250,7 +252,16 @@ export function App() {
         modelId: null,
       });
 
-      if (scope !== null) {
+      // An incomplete scan must not become the stored baseline or persist a
+      // "protected" status it cannot prove: a zero-finding partial run would
+      // otherwise look complete after reopening the project. A missing
+      // report (browser preview) carries no completeness signal, so the
+      // previous behaviour is kept there; the desktop bridge always reports.
+      const scanWasComplete =
+        scan.report === null ||
+        (scan.report.warnings.length === 0 &&
+          scan.report.tools.every((tool) => tool.status === 'ok'));
+      if (scope !== null && scanWasComplete) {
         void (async () => {
           try {
             const protectedFiles = await workspace.listProtectedFiles(scope.projectId);
@@ -319,7 +330,31 @@ export function App() {
     );
     return `Partial scan. ${parts.join(' ')} Results may be incomplete.`;
   }, [scan.report]);
-  const scanComplete = toolsNote === null;
+  // A report can carry scanner warnings (for example a truncated file
+  // enumeration) while every tool is ok: that is not a complete scan.
+  const scanComplete =
+    toolsNote === null && (scan.report?.warnings.length ?? 0) === 0;
+
+  // Suppression must never be invisible: .xreaignore matches and refused
+  // entries are both surfaced next to the results.
+  const scanNotice = useMemo(() => {
+    if (scan.report === null) return null;
+    // Scanner caveats (e.g. truncated enumeration) plus suppression records.
+    const parts: string[] = [...scan.report.warnings];
+    const ignored = scan.report.ignoredItems.length;
+    const warnings = scan.report.ignoreWarnings.length;
+    if (ignored > 0) {
+      parts.push(
+        `${ignored} ${ignored === 1 ? 'finding was' : 'findings were'} suppressed by .xreaignore, each with a recorded reason.`,
+      );
+    }
+    if (warnings > 0) {
+      parts.push(
+        `${warnings} .xreaignore ${warnings === 1 ? 'entry was' : 'entries were'} not honoured (missing reason or unreadable file); those findings are still listed.`,
+      );
+    }
+    return parts.length > 0 ? parts.join(' ') : null;
+  }, [scan.report]);
 
   // After a scan the session findings decide; before one, the registry's
   // stored protection state is the honest thing to show.
@@ -443,6 +478,10 @@ export function App() {
     outcome: ProtectOutcome,
     selected: FindingView[],
   ) => {
+    // Coverage from the build, not the selection: a file excluded from the
+    // config or unmatched by the build must not be recorded as protected.
+    // An omitted field means coverage is unknown, never "everything was".
+    const coveredFiles = [...new Set(outcome.protectedFiles ?? [])];
     const selectedCounts = countFindingViews(selected);
     const finishedAt = new Date();
     const durationMs = outcome.build.targets.reduce(
@@ -469,7 +508,7 @@ export function App() {
         configFile: outcome.configFile,
         backupFile: outcome.backupFile,
         manifestPath: outcome.build.manifestPath,
-        protectedFiles: [...new Set(selected.map((finding) => finding.file))],
+        protectedFiles: coveredFiles,
       },
       providerId: null,
       modelId: null,
@@ -482,7 +521,7 @@ export function App() {
       try {
         await workspace.saveProtectedFiles(
           project.id,
-          [...new Set(selected.map((finding) => finding.file))],
+          coveredFiles,
           outcome.build.buildId,
         );
         const protectedFiles = await workspace.listProtectedFiles(project.id);
@@ -512,19 +551,19 @@ export function App() {
   };
 
   const pickFolder = async (title: string): Promise<string | null> => {
-    if (!inTauri) return null;
-    try {
-      const selected = await openDialog({
-        directory: true,
-        multiple: false,
-        title,
-      });
-      return typeof selected === 'string' && selected.length > 0
-        ? selected
-        : null;
-    } catch {
+    const result = await pickFolderWith({
+      openDialog: (options) => openDialog(options),
+      title,
+      inDesktopApp: inTauri,
+    });
+    if (result.status === 'failed') {
+      // A picker failure (missing permission, plugin error) must be visible:
+      // silently returning null made it indistinguishable from Cancel.
+      setPickerError(result.message);
       return null;
     }
+    setPickerError(null);
+    return result.status === 'selected' ? result.path : null;
   };
 
   const handleAddProject = async () => {
@@ -585,6 +624,7 @@ export function App() {
             : 'xREA Desktop · browser preview (mock data)'
         }
         projects={workspace.projects}
+        groups={workspace.groups}
         activeProjectId={activeProject?.id ?? null}
         staleProjectIds={workspace.staleProjectIds}
         canAddProject={inTauri}
@@ -592,6 +632,15 @@ export function App() {
         onSelectProject={handleSelectProject}
         onAddProject={() => void handleAddProject()}
         onRemoveProject={handleRemoveProject}
+        onRenameProject={(id, name) => void workspace.renameProject(id, name)}
+        onRevealProject={(id) => void workspace.revealProject(id)}
+        onArrangeProjects={(arrangement) =>
+          void workspace.arrangeProjects(arrangement)
+        }
+        onCreateGroup={(name) => void workspace.createGroup(name)}
+        onRenameGroup={(id, name) => void workspace.renameGroup(id, name)}
+        onDeleteGroup={(id) => void workspace.deleteGroup(id)}
+        onToggleGroup={(id) => void workspace.toggleGroup(id)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -612,6 +661,23 @@ export function App() {
                 type="button"
                 onClick={workspace.clearError}
                 aria-label="Dismiss project error"
+                className="shrink-0 rounded p-0.5 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          )}
+
+          {pickerError !== null && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start justify-between gap-4 rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
+            >
+              <span>{pickerError}</span>
+              <button
+                type="button"
+                onClick={() => setPickerError(null)}
+                aria-label="Dismiss folder picker error"
                 className="shrink-0 rounded p-0.5 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
               >
                 <Icon name="x" size={14} />
@@ -763,6 +829,7 @@ export function App() {
               hasScanned={scanDone}
               projectName={projectName}
               toolsNote={toolsNote}
+              scanNotice={scanNotice}
               onToggle={toggleFinding}
               onSelectAll={() =>
                 setSelectedIds(new Set(mergedFindings.map((finding) => finding.id)))

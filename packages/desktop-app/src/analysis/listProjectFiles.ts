@@ -43,9 +43,14 @@ const BINARY_EXTENSIONS = new Set([
 
 export interface ListProjectFilesOptions {
   maxFiles?: number;
+  /** Called once when the walk stops at maxFiles: truncation is never silent. */
+  onTruncated?: (maxFiles: number) => void;
 }
 
-const DEFAULT_MAX_FILES = 5000;
+// Matches the native fingerprint walk's bound. Analyzers scan the root
+// themselves, so this only bounds the enumerated ledger; it must still be
+// large enough that a normal monorepo is fully listed.
+const DEFAULT_MAX_FILES = 50_000;
 
 function toPosixRelative(root: string, fullPath: string): string {
   return relative(root, fullPath).split(sep).join('/');
@@ -63,9 +68,11 @@ export async function listProjectFiles(
 ): Promise<string[]> {
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
   const files: string[] = [];
+  let reportedTruncation = false;
 
   async function walk(dir: string, isRoot = false): Promise<void> {
-    if (files.length >= maxFiles) return;
+    // Once truncation is known, stop walking: nothing else can be added.
+    if (reportedTruncation) return;
 
     let entries;
     try {
@@ -79,7 +86,7 @@ export async function listProjectFiles(
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
     for (const entry of entries) {
-      if (files.length >= maxFiles) return;
+      if (reportedTruncation) return;
       if (entry.isSymbolicLink()) continue;
 
       const fullPath = join(dir, entry.name);
@@ -89,6 +96,13 @@ export async function listProjectFiles(
         await walk(fullPath);
       } else if (entry.isFile()) {
         if (BINARY_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue;
+        // Report truncation only when an eligible file would be dropped;
+        // excluded entries must never raise it.
+        if (files.length >= maxFiles) {
+          reportedTruncation = true;
+          options.onTruncated?.(maxFiles);
+          return;
+        }
         files.push(toPosixRelative(root, fullPath));
       }
     }

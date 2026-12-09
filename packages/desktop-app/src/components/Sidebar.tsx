@@ -1,7 +1,11 @@
 import { Icon } from './Icon';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarNavItem } from './SidebarNavItem';
-import type { ProjectRecord } from '../projects/projectRegistry';
+import type {
+  ProjectGroupRecord,
+  ProjectRecord,
+} from '../projects/projectRegistry';
+import type { ProjectArrangement } from '../projects/projectRegistryClient';
 
 export type ScreenName =
   | 'overview'
@@ -18,6 +22,7 @@ export interface SidebarProps {
   findingsCount: number;
   footerNote: string;
   projects: readonly ProjectRecord[];
+  groups: readonly ProjectGroupRecord[];
   activeProjectId: number | null;
   staleProjectIds: ReadonlySet<number>;
   canAddProject: boolean;
@@ -25,6 +30,13 @@ export interface SidebarProps {
   onSelectProject: (id: number) => void;
   onAddProject: () => void;
   onRemoveProject: (id: number) => void;
+  onRenameProject: (id: number, name: string) => void;
+  onRevealProject: (id: number) => void;
+  onArrangeProjects: (arrangement: readonly ProjectArrangement[]) => void;
+  onCreateGroup: (name: string) => void;
+  onRenameGroup: (id: number, name: string) => void;
+  onDeleteGroup: (id: number) => void;
+  onToggleGroup: (id: number) => void;
 }
 
 /**
@@ -38,6 +50,7 @@ export function Sidebar({
   findingsCount,
   footerNote,
   projects,
+  groups,
   activeProjectId,
   staleProjectIds,
   canAddProject,
@@ -45,6 +58,13 @@ export function Sidebar({
   onSelectProject,
   onAddProject,
   onRemoveProject,
+  onRenameProject,
+  onRevealProject,
+  onArrangeProjects,
+  onCreateGroup,
+  onRenameGroup,
+  onDeleteGroup,
+  onToggleGroup,
 }: SidebarProps) {
   return (
     <aside className="flex shrink-0 flex-col bg-ground md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-line">
@@ -58,12 +78,20 @@ export function Sidebar({
 
       <ProjectSwitcher
         projects={projects}
+        groups={groups}
         activeProjectId={activeProjectId}
         staleProjectIds={staleProjectIds}
         canAdd={canAddProject}
         onSelect={onSelectProject}
         onAdd={onAddProject}
         onRemove={onRemoveProject}
+        onRename={onRenameProject}
+        onReveal={onRevealProject}
+        onArrange={onArrangeProjects}
+        onCreateGroup={onCreateGroup}
+        onRenameGroup={onRenameGroup}
+        onDeleteGroup={onDeleteGroup}
+        onToggleGroup={onToggleGroup}
       />
 
       <nav aria-label="Screens" className="px-3 pb-3 md:flex-1 md:overflow-y-auto md:pb-4">

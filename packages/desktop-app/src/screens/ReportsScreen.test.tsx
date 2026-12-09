@@ -11,6 +11,8 @@ import { ReportsScreen } from './ReportsScreen';
 
 const project: ProjectRecord = {
   id: 1,
+  groupId: null,
+  sortOrder: 0,
   path: 'C:\\proj',
   displayName: 'proj',
   addedAt: '2026-12-08T08:00:00.000Z',

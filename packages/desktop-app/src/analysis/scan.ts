@@ -5,6 +5,7 @@ import type { CommandRunner } from './commandRunner.js';
 import { runGitleaksScan } from './gitleaks.js';
 import { listProjectFiles } from './listProjectFiles.js';
 import { runSemgrepScan } from './semgrep.js';
+import { filterIgnoredItems, loadIgnoreFile } from './xreaIgnore.js';
 import {
   scanReportSchema,
   sortItems,
@@ -84,7 +85,13 @@ export async function scanProject(
   await assertScanRoot(root);
 
   const onProgress = options.onProgress;
-  const files = await listProjectFiles(root);
+  const warnings: string[] = [];
+  const files = await listProjectFiles(root, {
+    onTruncated: (maxFiles) =>
+      warnings.push(
+        `The project has more than ${maxFiles} files; only the first ${maxFiles} were enumerated, so the file ledger is incomplete. See the analyzer tool statuses for what ran.`,
+      ),
+  });
   onProgress?.({ type: 'files-enumerated', files });
   // No per-file events: the analyzers run over the whole tree in batch and
   // report no per-file progress, so none is invented here.
@@ -126,6 +133,13 @@ export async function scanProject(
   const [gitleaks, semgrep] = await Promise.all([gitleaksOutcome, semgrepOutcome]);
 
   const items = sortItems([...gitleaks.items, ...semgrep.items]);
+  // Suppression is only honoured for entries that carry a reason; a bare
+  // pattern is left in the report and surfaced as an ignore warning.
+  const ignore = await loadIgnoreFile(root);
+  const { kept, ignored } = filterIgnoredItems(items, ignore.entries, {
+    // Windows paths are case-insensitive; elsewhere keep exact matching.
+    caseInsensitive: process.platform === 'win32',
+  });
 
   const report: ScanReport = {
     schemaVersion: 1,
@@ -133,12 +147,18 @@ export async function scanProject(
     startedAt: startedAt.toISOString(),
     durationMs: Date.now() - startedMs,
     filesEnumerated: files.length,
-    items,
+    items: kept,
+    warnings,
+    ignoredItems: ignored,
+    ignoreWarnings: [
+      ...ignore.warnings,
+      ...(ignore.readWarning === null ? [] : [ignore.readWarning]),
+    ],
     tools: [
       toToolStatus(gitleaks, gitleaksAvailability?.version ?? null),
       toToolStatus(semgrep, semgrepAvailability?.version ?? null),
     ],
-    summary: summarizeItems(items, semgrep.filesScanned),
+    summary: summarizeItems(kept, semgrep.filesScanned),
   };
 
   return scanReportSchema.parse(report);

@@ -21,8 +21,20 @@ export type ProtectionStatus = z.infer<typeof protectionStatusSchema>;
 export const pathStatusSchema = z.enum(['ok', 'missing']);
 export type PathStatus = z.infer<typeof pathStatusSchema>;
 
+export const projectGroupRecordSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().min(1),
+  sortOrder: z.number().int().nonnegative(),
+  /** Sidebar collapse state, persisted per group in SQLite. */
+  collapsed: z.boolean(),
+  createdAt: z.string().min(1),
+});
+export type ProjectGroupRecord = z.infer<typeof projectGroupRecordSchema>;
+
 export const projectRecordSchema = z.object({
   id: z.number().int().positive(),
+  /** Null means the project sits at the top level, above every group. */
+  groupId: z.number().int().positive().nullable().default(null),
   path: z.string().min(1),
   displayName: z.string().min(1),
   addedAt: z.string().min(1),
@@ -33,6 +45,7 @@ export const projectRecordSchema = z.object({
   shieldActive: z.boolean(),
   lastScanFingerprint: z.string().nullable(),
   pathStatus: pathStatusSchema,
+  sortOrder: z.number().int().nonnegative().default(0),
 });
 export type ProjectRecord = z.infer<typeof projectRecordSchema>;
 

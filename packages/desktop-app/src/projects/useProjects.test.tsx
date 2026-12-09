@@ -49,6 +49,7 @@ function createFakeWatch(
       watch.watchedRoot = null;
       onChanged = null;
     },
+    async reveal() {},
     trigger() {
       onChanged?.();
     },
@@ -219,6 +220,232 @@ describe('useProjects', () => {
 
     await waitFor(() => expect(result.current.activeScores).toHaveLength(1));
     expect(result.current.activeScores[0]?.score).toBe(SAFE.score);
+  });
+
+  it('creates, toggles, renames, and deletes groups without deleting projects', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    const project = await registry.addProject('C:\\Work\\App');
+    const watch = createFakeWatch(['C:\\Work\\App']);
+    const { result } = renderHook(() => useProjects(registry, watch));
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+
+    let groupId = 0;
+    await act(async () => {
+      const group = await result.current.createGroup('Work');
+      groupId = group?.id ?? 0;
+    });
+    await waitFor(() => expect(result.current.groups).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.arrangeProjects([{ id: project.id, groupId }]);
+    });
+    expect(
+      result.current.projects.find((entry) => entry.id === project.id)?.groupId,
+    ).toBe(groupId);
+
+    await act(async () => {
+      await result.current.toggleGroup(groupId);
+    });
+    expect(result.current.groups[0]?.collapsed).toBe(true);
+
+    await act(async () => {
+      await result.current.renameGroup(groupId, 'Day job');
+    });
+    expect(result.current.groups[0]?.name).toBe('Day job');
+
+    await act(async () => {
+      await result.current.deleteGroup(groupId);
+    });
+    expect(result.current.groups).toEqual([]);
+    expect(
+      result.current.projects.find((entry) => entry.id === project.id)?.groupId,
+    ).toBeNull();
+  });
+
+  it('does not let an older failed group toggle undo a newer one', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    const watch = createFakeWatch([]);
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let toggleCalls = 0;
+    const racyRegistry: ProjectRegistryTransport = {
+      ...registry,
+      async setGroupCollapsed(id, collapsed) {
+        toggleCalls += 1;
+        if (toggleCalls === 1) {
+          await firstGate;
+          throw new Error('the older toggle failed');
+        }
+        await registry.setGroupCollapsed(id, collapsed);
+      },
+    };
+    const { result } = renderHook(() => useProjects(racyRegistry, watch));
+    let groupId = 0;
+    await act(async () => {
+      groupId = (await result.current.createGroup('Work'))?.id ?? 0;
+    });
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      // Both calls read collapsed=false before the first render commits.
+      first = result.current.toggleGroup(groupId);
+      second = result.current.toggleGroup(groupId);
+    });
+    await act(async () => {
+      releaseFirst();
+      await Promise.allSettled([first, second]);
+    });
+
+    // The newer successful toggle owns the state; the older failure is mute.
+    expect(result.current.groups[0]?.collapsed).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('keeps a group created while an older registry snapshot is loading', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    await registry.addProject('C:\\Work\\App');
+    const watch = createFakeWatch(['C:\\Work\\App']);
+    let releaseGroups!: () => void;
+    const groupGate = new Promise<void>((resolve) => {
+      releaseGroups = resolve;
+    });
+    let groupReads = 0;
+    const slowRegistry: ProjectRegistryTransport = {
+      ...registry,
+      async listGroups() {
+        groupReads += 1;
+        if (groupReads === 1) {
+          await groupGate;
+          return [];
+        }
+        return registry.listGroups();
+      },
+    };
+    const { result } = renderHook(() => useProjects(slowRegistry, watch));
+
+    await act(async () => {
+      await result.current.createGroup('New');
+    });
+    await act(async () => {
+      releaseGroups();
+    });
+
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    expect(result.current.groups.map((group) => group.name)).toEqual(['New']);
+  });
+
+  it('preserves stored groups and a group created during a slow load', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    const stored = await registry.createGroup('Stored');
+    await registry.addProject('C:\\Work\\App');
+    const watch = createFakeWatch(['C:\\Work\\App']);
+    let releaseGroups!: () => void;
+    const groupGate = new Promise<void>((resolve) => {
+      releaseGroups = resolve;
+    });
+    let groupReads = 0;
+    const slowRegistry: ProjectRegistryTransport = {
+      ...registry,
+      async listGroups() {
+        groupReads += 1;
+        if (groupReads === 1) {
+          await groupGate;
+          return [stored];
+        }
+        return registry.listGroups();
+      },
+    };
+    const { result } = renderHook(() => useProjects(slowRegistry, watch));
+
+    await act(async () => {
+      await result.current.createGroup('Concurrent');
+    });
+    await act(async () => {
+      releaseGroups();
+    });
+
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    expect(result.current.groups.map((group) => group.name)).toEqual([
+      'Stored',
+      'Concurrent',
+    ]);
+  });
+
+  it('applies a completed group snapshot when a project mutation invalidates the load', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    await registry.createGroup('Stored');
+    await registry.addProject('C:\\Work\\App');
+
+    let releasePathCheck!: () => void;
+    const pathGate = new Promise<void>((resolve) => {
+      releasePathCheck = resolve;
+    });
+    const watch = createFakeWatch(['C:\\Work\\App', 'C:\\Work\\New']);
+    const originalPathIsDirectory = watch.pathIsDirectory.bind(watch);
+    watch.pathIsDirectory = async (path) => {
+      // Only the startup verification is held; the concurrent add must run.
+      if (path === 'C:\\Work\\App') await pathGate;
+      return originalPathIsDirectory(path);
+    };
+
+    const { result } = renderHook(() => useProjects(registry, watch));
+    // Adding a project bumps the project-load sequence while the first load
+    // is still verifying the directory.
+    await act(async () => {
+      await result.current.addProject('C:\\Work\\New');
+    });
+    await act(async () => {
+      releasePathCheck();
+    });
+
+    await waitFor(() =>
+      expect(result.current.groups.map((group) => group.name)).toEqual([
+        'Stored',
+      ]),
+    );
+    // The stale project rows are still discarded (the concurrent add is the
+    // current state), but the completed group snapshot was not lost with them.
+    expect(
+      result.current.projects.map((project) => project.path).sort(),
+    ).toEqual(['C:\\Work\\New']);
+  });
+
+  it('renames a project through the registry and keeps its path', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    const project = await registry.addProject('C:\\Work\\App');
+    const watch = createFakeWatch(['C:\\Work\\App']);
+    const { result } = renderHook(() => useProjects(registry, watch));
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.renameProject(project.id, 'Client App');
+    });
+
+    const renamed = result.current.projects.find(
+      (entry) => entry.id === project.id,
+    );
+    expect(renamed?.displayName).toBe('Client App');
+    expect(renamed?.path).toBe('C:\\Work\\App');
+  });
+
+  it('reveals a project through the native shell transport', async () => {
+    const registry = createLocalProjectRegistry(createMemoryStorage());
+    await registry.addProject('C:\\Work\\App');
+    const revealed: string[] = [];
+    const watch = createFakeWatch(['C:\\Work\\App']);
+    watch.reveal = async (path) => {
+      revealed.push(path);
+    };
+    const { result } = renderHook(() => useProjects(registry, watch));
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.revealProject(result.current.projects[0]!.id);
+    });
+    expect(revealed).toEqual(['C:\\Work\\App']);
   });
 
   it('exposes the before/after of a protection score', async () => {

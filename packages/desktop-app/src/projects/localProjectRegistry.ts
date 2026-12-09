@@ -2,14 +2,20 @@ import { z } from 'zod';
 import type { ConsentStorage } from '../llm/consent';
 import {
   projectDisplayName,
+  projectGroupRecordSchema,
   projectPathKey,
   projectRecordSchema,
   protectionStatusFor,
   normalizeProjectPath,
   riskScoreRecordSchema,
 } from './projectRegistry';
-import type { ProjectRecord, RiskScoreRecord } from './projectRegistry';
 import type {
+  ProjectGroupRecord,
+  ProjectRecord,
+  RiskScoreRecord,
+} from './projectRegistry';
+import type {
+  ProjectArrangement,
   ProjectRegistryTransport,
   RecordScoreInput,
 } from './projectRegistryClient';
@@ -32,27 +38,69 @@ const protectedFileSchema = z.object({
 });
 type ProtectedFile = z.infer<typeof protectedFileSchema>;
 
-const localStateSchema = z.object({
-  schemaVersion: z.literal(1),
+// v1 had no groups; project records gain groupId/sortOrder through their
+// Zod defaults, so old browser-preview data upgrades in place on read.
+const storedStateSchema = z.object({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   projects: z.array(projectRecordSchema),
   scores: z.array(riskScoreRecordSchema),
   protectedFiles: z.array(protectedFileSchema),
+  groups: z.array(projectGroupRecordSchema).default([]),
+  /** Monotonic: a deleted group's id is never handed out again. */
+  nextGroupId: z.number().int().positive().optional(),
 });
-type LocalState = z.infer<typeof localStateSchema>;
+
+interface LocalState {
+  schemaVersion: 2;
+  projects: ProjectRecord[];
+  scores: RiskScoreRecord[];
+  protectedFiles: ProtectedFile[];
+  groups: ProjectGroupRecord[];
+  nextGroupId: number;
+}
 
 function emptyState(): LocalState {
-  return { schemaVersion: 1, projects: [], scores: [], protectedFiles: [] };
+  return {
+    schemaVersion: 2,
+    projects: [],
+    scores: [],
+    protectedFiles: [],
+    groups: [],
+    nextGroupId: 1,
+  };
 }
 
 function loadState(storage: ConsentStorage): LocalState {
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (raw === null) return emptyState();
-    const parsed = localStateSchema.safeParse(JSON.parse(raw) as unknown);
-    return parsed.success ? parsed.data : emptyState();
+    const parsed = storedStateSchema.safeParse(JSON.parse(raw) as unknown);
+    if (!parsed.success) return emptyState();
+    const groups = parsed.data.groups;
+    return {
+      ...parsed.data,
+      schemaVersion: 2,
+      // Older state has no counter: continue after the highest stored id.
+      nextGroupId: Math.max(
+        parsed.data.nextGroupId ?? 1,
+        ...groups.map((group) => group.id + 1),
+      ),
+    };
   } catch {
     return emptyState();
   }
+}
+
+function nextSortOrder(items: readonly { sortOrder: number }[]): number {
+  return items.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1;
+}
+
+function validName(name: string, what: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`${what} cannot be empty.`);
+  }
+  return trimmed;
 }
 
 function saveState(storage: ConsentStorage, state: LocalState): void {
@@ -61,10 +109,6 @@ function saveState(storage: ConsentStorage, state: LocalState): void {
 
 function nextId(items: readonly { id: number }[]): number {
   return items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-}
-
-function recentStamp(project: ProjectRecord): string {
-  return project.lastOpenedAt ?? project.addedAt;
 }
 
 function newestFirst(a: RiskScoreRecord, b: RiskScoreRecord): number {
@@ -121,8 +165,19 @@ export function createLocalProjectRegistry(
     dataSource: 'local',
 
     async listProjects() {
-      return [...loadState(storage).projects].sort((a, b) =>
-        recentStamp(a) < recentStamp(b) ? 1 : recentStamp(a) > recentStamp(b) ? -1 : b.id - a.id,
+      const state = loadState(storage);
+      const groupOrder = new Map(
+        state.groups.map((group) => [group.id, group.sortOrder]),
+      );
+      const rank = (project: ProjectRecord): number =>
+        project.groupId === null
+          ? -1
+          : (groupOrder.get(project.groupId) ?? project.groupId);
+      return [...state.projects].sort(
+        (a, b) =>
+          rank(a) - rank(b) ||
+          a.sortOrder - b.sortOrder ||
+          a.id - b.id,
       );
     },
 
@@ -144,6 +199,7 @@ export function createLocalProjectRegistry(
       }
       const record = projectRecordSchema.parse({
         id: nextId(state.projects),
+        groupId: null,
         path: normalized,
         displayName:
           displayName !== undefined && displayName.trim().length > 0
@@ -157,6 +213,9 @@ export function createLocalProjectRegistry(
         shieldActive: false,
         lastScanFingerprint: null,
         pathStatus: 'ok',
+        sortOrder: nextSortOrder(
+          state.projects.filter((project) => project.groupId === null),
+        ),
       });
       state.projects.push(record);
       saveState(storage, state);
@@ -291,6 +350,86 @@ export function createLocalProjectRegistry(
       const project = state.projects.find((entry) => entry.id === projectId);
       if (project === undefined) return;
       project.lastScanFingerprint = fingerprint;
+      saveState(storage, state);
+    },
+
+    async renameProject(id, displayName) {
+      const name = validName(displayName, 'Project name');
+      const state = loadState(storage);
+      const project = state.projects.find((entry) => entry.id === id);
+      if (project === undefined) {
+        throw new Error('The project is no longer registered.');
+      }
+      project.displayName = name;
+      saveState(storage, state);
+      return project;
+    },
+
+    async listGroups() {
+      return [...loadState(storage).groups].sort(
+        (a, b) => a.sortOrder - b.sortOrder || a.id - b.id,
+      );
+    },
+
+    async createGroup(name) {
+      const groupName = validName(name, 'Group name');
+      const state = loadState(storage);
+      const group = projectGroupRecordSchema.parse({
+        id: state.nextGroupId,
+        name: groupName,
+        sortOrder: nextSortOrder(state.groups),
+        collapsed: false,
+        createdAt: new Date().toISOString(),
+      });
+      state.nextGroupId += 1;
+      state.groups.push(group);
+      saveState(storage, state);
+      return group;
+    },
+
+    async renameGroup(id, name) {
+      const groupName = validName(name, 'Group name');
+      const state = loadState(storage);
+      const group = state.groups.find((entry) => entry.id === id);
+      if (group === undefined) {
+        throw new Error('The group no longer exists.');
+      }
+      group.name = groupName;
+      saveState(storage, state);
+    },
+
+    async deleteGroup(id) {
+      const state = loadState(storage);
+      for (const project of state.projects) {
+        if (project.groupId === id) project.groupId = null;
+      }
+      state.groups = state.groups.filter((group) => group.id !== id);
+      saveState(storage, state);
+    },
+
+    async setGroupCollapsed(id, collapsed) {
+      const state = loadState(storage);
+      const group = state.groups.find((entry) => entry.id === id);
+      if (group === undefined) return;
+      group.collapsed = collapsed;
+      saveState(storage, state);
+    },
+
+    async arrangeProjects(arrangement: readonly ProjectArrangement[]) {
+      const state = loadState(storage);
+      const knownGroupIds = new Set(state.groups.map((group) => group.id));
+      const byId = new Map(arrangement.map((entry, index) => [entry.id, { ...entry, index }]));
+      for (const project of state.projects) {
+        const entry = byId.get(project.id);
+        if (entry === undefined) continue;
+        // A stale arrangement can name an already-deleted group: keep the
+        // project visible at the top level instead of persisting a dangling id.
+        project.groupId =
+          entry.groupId !== null && knownGroupIds.has(entry.groupId)
+            ? entry.groupId
+            : null;
+        project.sortOrder = entry.index;
+      }
       saveState(storage, state);
     },
   };

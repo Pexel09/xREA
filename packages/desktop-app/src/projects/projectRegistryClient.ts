@@ -6,6 +6,7 @@ import { createSqliteProjectRegistry } from './sqliteProjectRegistry';
 import type {
   CloneRiskResult,
   PathStatus,
+  ProjectGroupRecord,
   ProjectRecord,
   RiskScoreRecord,
   RiskTrigger,
@@ -25,6 +26,12 @@ export interface RecordScoreInput {
   recordedAt?: string;
 }
 
+/** Group membership for one project in a drag-to-reorder arrangement. */
+export interface ProjectArrangement {
+  id: number;
+  groupId: number | null;
+}
+
 export interface ProjectRegistryTransport {
   dataSource: 'sqlite' | 'local';
   listProjects: () => Promise<ProjectRecord[]>;
@@ -33,6 +40,8 @@ export interface ProjectRegistryTransport {
   markOpened: (id: number, at?: string) => Promise<void>;
   setPathStatus: (id: number, status: PathStatus) => Promise<void>;
   relocateProject: (id: number, path: string) => Promise<ProjectRecord>;
+  /** Display-name only: the folder on disk is never renamed. */
+  renameProject: (id: number, displayName: string) => Promise<ProjectRecord>;
   recordScore: (input: RecordScoreInput) => Promise<RiskScoreRecord>;
   listScores: (projectId: number, limit?: number) => Promise<RiskScoreRecord[]>;
   setProtectedFiles: (
@@ -47,6 +56,15 @@ export interface ProjectRegistryTransport {
     fingerprint: string | null,
     at?: string,
   ) => Promise<void>;
+
+  listGroups: () => Promise<ProjectGroupRecord[]>;
+  createGroup: (name: string) => Promise<ProjectGroupRecord>;
+  renameGroup: (id: number, name: string) => Promise<void>;
+  /** Deletes the group only; its projects become ungrouped. */
+  deleteGroup: (id: number) => Promise<void>;
+  setGroupCollapsed: (id: number, collapsed: boolean) => Promise<void>;
+  /** Persists group membership and order for the listed projects. */
+  arrangeProjects: (arrangement: readonly ProjectArrangement[]) => Promise<void>;
 }
 
 export interface CreateProjectRegistryOptions {

@@ -19,6 +19,7 @@ import {
   proposeTargets,
 } from '../protect/configTargets.js';
 import type { ProtectionPreset } from '../protect/configTargets.js';
+import { coveredProjectFiles } from '../protect/coverage.js';
 
 /**
  * Headless protection pipeline used by the bridge `protect` mode:
@@ -66,7 +67,11 @@ export interface ProtectBuildSummary {
     matchedModules: number;
     durationMs: number;
     overlaps: number;
+    /** Exact project-relative files the build transformed, when reported. */
+    modules?: string[];
   }>;
+  /** Resolved Vite root: module IDs are relative to it, not to --cwd. */
+  root?: string;
   warnings: string[];
   manifestPath: string;
   reportPath: string;
@@ -77,6 +82,12 @@ export interface ProtectOutcome {
   configFile: string;
   backupFile: string | null;
   addedTargetNames: string[];
+  /**
+   * Requested finding files covered by a target that matched at least one
+   * module in the build. Files excluded from the config or unmatched by the
+   * build are deliberately absent.
+   */
+  protectedFiles: string[];
   build: ProtectBuildSummary;
 }
 
@@ -469,10 +480,33 @@ async function runProtectInternal(
   }
 
   const outcome = await runCliBuild(root, preview.configFile, cliEntry);
+
+  // Exact per-file coverage from the build itself: a requested file counts
+  // as protected only when the build transformed that specific module, not
+  // because a sibling under the same target matched. An older CLI bundle that
+  // does not report module IDs yields no claims rather than a guess.
+  const coveredFiles = coveredProjectFiles({
+    projectRoot: root,
+    ...(outcome.root === undefined ? {} : { buildRoot: outcome.root }),
+    modules: outcome.targets.flatMap((target) => target.modules ?? []),
+  });
+  const caseInsensitive = process.platform === 'win32';
+  const protectedFiles = [...new Set(findingFiles)].filter((file) => {
+    const normalized = file.replace(/\\/g, '/').replace(/^\.\//, '');
+    if (coveredFiles.has(normalized)) return true;
+    return (
+      caseInsensitive &&
+      [...coveredFiles].some(
+        (entry) => entry.toLowerCase() === normalized.toLowerCase(),
+      )
+    );
+  });
+
   return {
     configFile: preview.configFile,
     backupFile,
     addedTargetNames: preview.addedTargets.map((target) => target.name),
+    protectedFiles,
     build: outcome,
   };
 }
@@ -505,6 +539,7 @@ interface CliBuildJson {
   ok?: boolean;
   error?: { code?: string; message?: string };
   buildId?: string;
+  root?: string;
   configHash?: string;
   seedFingerprint?: string;
   injection?: string;
@@ -674,6 +709,7 @@ async function runCliBuild(
 
   return {
     buildId: parsed.buildId,
+    root: parsed.root ?? '',
     configHash: parsed.configHash ?? '',
     seedFingerprint: parsed.seedFingerprint ?? '',
     injection: parsed.injection ?? 'external',

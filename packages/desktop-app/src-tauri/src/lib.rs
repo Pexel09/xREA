@@ -721,12 +721,20 @@ async fn run_protect(
 /// Project registry schema. The frontend opens the same database URL
 /// (`sqlite:xrea.db`); migrations run once when it first connects.
 fn project_registry_migrations() -> Vec<Migration> {
-    vec![Migration {
-        version: 1,
-        description: "project registry and clone-risk history",
-        sql: include_str!("../migrations/001_projects.sql"),
-        kind: MigrationKind::Up,
-    }]
+    vec![
+        Migration {
+            version: 1,
+            description: "project registry and clone-risk history",
+            sql: include_str!("../migrations/001_projects.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "project groups and sidebar ordering",
+            sql: include_str!("../migrations/002_project_groups.sql"),
+            kind: MigrationKind::Up,
+        },
+    ]
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -755,7 +763,10 @@ pub fn run() {
             projects::project_fingerprint,
             projects::record_project_score,
             projects::watch_project,
-            projects::unwatch_project
+            projects::unwatch_project,
+            projects::reveal_project,
+            projects::arrange_projects,
+            projects::delete_project_group
         ])
         .run(tauri::generate_context!())
         .expect("error while running xREA desktop app");

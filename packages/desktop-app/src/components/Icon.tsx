@@ -18,7 +18,9 @@ export type IconName =
   | 'key'
   | 'eye'
   | 'plus'
-  | 'x';
+  | 'x'
+  | 'more'
+  | 'grip';
 
 const GLYPHS: Record<Exclude<IconName, 'mark'>, ReactNode> = {
   overview: (
@@ -115,6 +117,23 @@ const GLYPHS: Record<Exclude<IconName, 'mark'>, ReactNode> = {
     <>
       <path d="M6 6l12 12" />
       <path d="M18 6L6 18" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1" fill="currentColor" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
+      <circle cx="19" cy="12" r="1" fill="currentColor" />
+    </>
+  ),
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1" fill="currentColor" />
+      <circle cx="15" cy="6" r="1" fill="currentColor" />
+      <circle cx="9" cy="12" r="1" fill="currentColor" />
+      <circle cx="15" cy="12" r="1" fill="currentColor" />
+      <circle cx="9" cy="18" r="1" fill="currentColor" />
+      <circle cx="15" cy="18" r="1" fill="currentColor" />
     </>
   ),
 };

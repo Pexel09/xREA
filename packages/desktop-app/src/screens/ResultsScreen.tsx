@@ -10,6 +10,8 @@ export interface ResultsScreenProps {
   hasScanned: boolean;
   projectName: string;
   toolsNote: string | null;
+  /** Scanner caveats and what `.xreaignore` suppressed or refused. */
+  scanNotice?: string | null;
   onToggle: (id: string) => void;
   onSelectAll: () => void;
   onClearSelection: () => void;
@@ -35,6 +37,7 @@ export function ResultsScreen({
   hasScanned,
   projectName,
   toolsNote,
+  scanNotice = null,
   onToggle,
   onSelectAll,
   onClearSelection,
@@ -86,6 +89,16 @@ export function ResultsScreen({
             >
               <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
               <span>{toolsNote}</span>
+            </p>
+          )}
+
+          {scanNotice !== null && (
+            <p
+              role="status"
+              className="flex items-start gap-2.5 rounded-lg bg-raised px-4 py-3 text-sm text-muted"
+            >
+              <Icon name="file" size={16} className="mt-0.5 shrink-0" />
+              <span>{scanNotice}</span>
             </p>
           )}
 
