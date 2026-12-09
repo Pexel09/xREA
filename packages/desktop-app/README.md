@@ -6,7 +6,7 @@ It wraps the existing TypeScript engine (`@xrea/cli`, `@xrea/config-schema`,
 vulnerabilities, review the results, and apply protection (selective
 obfuscation + runtime shield) before shipping.
 
-> **Status: Phase 8 — project registry + clone-risk scoring.** Scans run
+> **Status: Phase 9 — project groups, `.xreaignore`, CI scan gates, agent guidance.** Scans run
 > through the compiled bridge sidecar (gitleaks + semgrep). The Logic review
 > screen implements the full consent flow (provider picker with local Ollama
 > by default, per-project consent records, exact-diff preview with secret
@@ -24,7 +24,10 @@ obfuscation + runtime shield) before shipping.
 > multi-project registry (SQLite via `tauri-plugin-sql`), native folder
 > drag-and-drop, debounced file watching with a stale badge, four-tier finding
 > severity, and the 0-100 clone-risk score with trend, before → after, and
-> per-project exportable history. This package is private.
+> per-project exportable history. Phase 9 adds the grouped project tree
+> (collapsible groups, rename, move, drag-to-reorder, search), `.xreaignore`
+> support, `--fail-on` / `--format` scan flags, and post-Protect rules written
+> into CLAUDE.md/AGENTS.md. This package is private.
 
 ## Architecture
 
@@ -84,7 +87,15 @@ bun run build        # typecheck + production web build into dist/
 # Headless analysis:
 bun run scan:headless -- fixtures/sample-project
 # Prints the JSON scan report to stdout.
-# Exit codes: 0 = all tools ok · 2 = partial (a tool unavailable) · 1 = bad root
+# Exit codes: 0 = complete scan and no configured severity gate met (findings
+# alone do not fail a default invocation) · 2 = partial scan · 1 = bad root or gate hit
+
+# CI gating and formats:
+bun run scan:headless -- fixtures/sample-project --fail-on high --format json
+# --fail-on critical|high|medium|low exits 1 when an unresolved finding at or
+# above that severity remains. --format json|text picks the output shape
+# (JSON stays the default). Findings suppressed by .xreaignore are listed in
+# ignoredItems with the reason that suppressed them.
 
 # Bridge sidecar (generated, gitignored; tauri dev/build run it automatically):
 bun run build:bridge   # → src-tauri/binaries/xrea-bridge-<target-triple>.exe
@@ -208,6 +219,11 @@ v3 (Windows Credential Manager). Capabilities are granted per phase in
   by gitleaks). `filesScanned` in the summary makes coverage visible.
 - **Missing tools degrade, never crash:** each tool reports
   `ok | unavailable | error | timeout` with its version when present.
+- **`.xreaignore`:** one entry per line as a path, glob, or `path:line`,
+  followed by a required inline `# reason`. A finding is skipped only when it
+  matches an entry *and* that entry has a reason; a bare pattern produces a
+  warning and the finding is still reported. Ignored findings stay in the
+  report (`ignoredItems`) so every suppression is auditable.
 - Deterministic output: stable item IDs (hash of kind/tool/rule/file/line)
   and a fixed sort (file → line → column → kind → rule).
 
@@ -257,12 +273,22 @@ v3 (Windows Credential Manager). Capabilities are granted per phase in
   `@xrea/cli` install, then the shipped `cli-bundle.js` (both produced by
   `bun run build:bridge`). Generated configs are plain objects — no import
   the target project must resolve. Outcome shows build id, transformed
-  modules per target, config hash and manifest path.
+  modules per target, config hash and manifest path. A successful pass also
+  writes an idempotent rules section into the project's `CLAUDE.md` (or
+  `AGENTS.md` when that is the file in use; `CLAUDE.md` is created when
+  neither exists) so later AI-assisted edits do not reintroduce the fixed
+  findings; a guidance-file problem is reported as a warning, never as a
+  failed protection.
 - **Project registry & clone risk (Phase 8):** projects live in local SQLite
   (`projects`, `risk_scores`, `protected_files`) through `tauri-plugin-sql`;
   the sidebar lists every added project and switches between them. Paths are
   verified on launch, and a missing/moved folder is flagged with a Locate
-  action instead of an error. The active project is watched with `notify`
+  action instead of an error. Projects can be organized into collapsible
+  groups (`project_groups`): ungrouped projects are pinned above groups,
+  group collapse state and manual order persist in SQLite, and the sidebar
+  supports search, rename (display name only), move-to-group, and
+  drag-to-reorder within or across groups. Removing a project only drops the
+  registry row; the folder on disk is never deleted. The active project is watched with `notify`
   (500 ms debounce) and a fingerprint is stored per scan, so edits raise a
   "Stale — rescan?" badge and never trigger a silent rescan. Findings carry
   four tiers (critical secrets first, then high vulnerabilities, medium logic
@@ -302,6 +328,7 @@ v3 (Windows Credential Manager). Capabilities are granted per phase in
 | 6 | Protect screen wired to obfuscation/shield pipeline | ✅ Done — config generation + CLI build |
 | 7 | Reports + Settings (incl. Credential Manager key storage) | ✅ Done |
 | 8 | Project registry, file watching, 4-tier severity, clone-risk score | ✅ Done — SQLite + sparkline + before/after |
+| 9 | Project groups/tree UI, `.xreaignore`, CI scan gates, agent guidance | ✅ Done — migration 002 + skill packaging |
 
 ## License
 

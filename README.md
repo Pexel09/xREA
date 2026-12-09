@@ -145,6 +145,23 @@ bunx xrea build --config shield.config.ts
 The Vite plugin is exposed as `@xrea/cli/vite`. Webpack and Rollup adapters are
 planned after Vite.
 
+## Distributions
+
+The same engine ships through three channels:
+
+- **CLI / Vite plugin** (`@xrea/cli`) for build-time protection.
+- **Desktop app** (`@xrea/desktop-app`, Tauri) for scanning, reviewing, and
+  protecting a project with a GUI, plus a multi-project sidebar.
+- **Claude Code Agent Skill** (`skills/xrea/`) for AI-assisted sessions:
+  `SKILL.md` describes the scan → triage → protect → verify → honest-report
+  workflow, `scripts/` wraps the same scanner, and `references/` loads
+  severity rules and per-stack notes on demand. `.claude-plugin/` carries the
+  plugin and marketplace manifests.
+
+The scanner honours a project `.xreaignore` file (path, glob, or `path:line`,
+each with a required `# reason`), and its headless CLI accepts
+`--fail-on critical|high|medium|low` plus `--format json|text` for CI gating.
+
 ## Repository layout
 
 ```text
@@ -153,9 +170,12 @@ planned after Vite.
 ├── .husky/                  # Local pre-commit and pre-push guardrails
 ├── packages/
 │   ├── cli/                 # @xrea/cli — CLI and Vite plugin
+│   ├── desktop-app/         # @xrea/desktop-app — Tauri GUI + local scanner
 │   ├── runtime-shield/      # @xrea/runtime-shield — injected IIFE
 │   ├── verification-server/ # @xrea/verification-server — optional API
 │   └── config-schema/       # @xrea/config-schema — Zod config contract
+├── skills/xrea/             # Claude Code Agent Skill (scan → protect → verify)
+├── .claude-plugin/          # Claude Code plugin + marketplace manifests
 ├── .gitattributes
 ├── .gitignore
 ├── bun.lock
