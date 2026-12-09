@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from './cli.js';
+import { formatBuildResult } from './commands/build.js';
+import type { BuildOutcome } from './build.js';
 import { TOOL_VERSION } from './version.js';
 
 const TMP_ROOT = path.join(process.cwd(), '.tmp');
@@ -132,5 +134,44 @@ describe('runCli', () => {
     expect(code).toBe(1);
     expect(stderr).toContain('Unknown command');
     expectNoStackTrace(stderr);
+  });
+});
+
+describe('formatBuildResult', () => {
+  it('serializes the resolved root and each target’s protected modules', () => {
+    const outcome: BuildOutcome = {
+      buildId: '0123456789abcdef',
+      root: 'C:/repo/app',
+      configPath: 'shield.config.ts',
+      configHash: 'hash',
+      seed: 1,
+      seedFingerprint: 'fingerprint',
+      injection: 'external',
+      runtimeAsset: null,
+      targets: [
+        {
+          name: 'licensing',
+          matchedModules: 1,
+          durationMs: 2,
+          overlaps: 0,
+          modules: ['src/licensing/check.ts'],
+        },
+      ],
+      matchedModules: 1,
+      unmatchedModules: 0,
+      overlapWarnings: 0,
+      warnings: [],
+      manifestPath: '.xrea/builds/0123456789abcdef/manifest.json',
+      reportPath: '.xrea/builds/0123456789abcdef/report.json',
+      outDir: 'dist',
+    };
+
+    const parsed = JSON.parse(formatBuildResult(outcome, true)) as {
+      root: string;
+      targets: Array<{ modules: string[] }>;
+    };
+
+    expect(parsed.root).toBe('C:/repo/app');
+    expect(parsed.targets[0]?.modules).toEqual(['src/licensing/check.ts']);
   });
 });

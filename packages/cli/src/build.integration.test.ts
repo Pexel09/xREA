@@ -186,9 +186,11 @@ describe('build', () => {
 
     expect(result.matchedModules).toBe(2);
     expect(result.targets).toEqual([
-      { name: 'licensing', matchedModules: 1, durationMs: expect.any(Number), overlaps: 0 },
-      { name: 'plain', matchedModules: 1, durationMs: expect.any(Number), overlaps: 0 },
+      { name: 'licensing', matchedModules: 1, durationMs: expect.any(Number), overlaps: 0, modules: expect.any(Array) },
+      { name: 'plain', matchedModules: 1, durationMs: expect.any(Number), overlaps: 0, modules: expect.any(Array) },
     ]);
+    expect(result.targets[0]?.modules[0]).toMatch(/^src\/features\/licensing\//);
+    expect(result.targets[1]?.modules[0]).toMatch(/^src\/features\/plain\//);
     expect(manifest.targets).toEqual([
       { name: 'licensing', preset: 'balanced', matchedModules: 1 },
       { name: 'plain', preset: 'balanced', matchedModules: 1 },

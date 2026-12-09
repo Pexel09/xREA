@@ -50,10 +50,14 @@ export interface XreaTargetResult {
   readonly matchedModules: number;
   readonly durationMs: number;
   readonly overlaps: number;
+  /** Project-relative module IDs this target actually transformed. */
+  readonly modules: readonly string[];
 }
 
 export interface XreaBuildResult {
   readonly buildId: string;
+  /** Resolved Vite root; module IDs are relative to it, not to --cwd. */
+  readonly root: string;
   readonly configPath: string;
   readonly configHash: string;
   readonly seed: number;
@@ -513,6 +517,9 @@ export function xreaPlugin(options: XreaPluginOptions = {}): XreaVitePlugin {
         matchedModules: run.moduleIds.size,
         durationMs: Math.round(run.durationMs),
         overlaps: run.overlapModules.size,
+        // Exact per-file coverage: callers (the desktop Protect flow) must
+        // not infer that every file under a target was transformed.
+        modules: [...run.moduleIds].sort(),
       }));
 
       const manifest: BuildManifest = {
@@ -560,6 +567,7 @@ export function xreaPlugin(options: XreaPluginOptions = {}): XreaVitePlugin {
 
       state.result = {
         buildId: state.buildId,
+        root: state.resolved.root,
         configPath: state.configPath,
         configHash: state.configHash,
         seed: state.seed,
