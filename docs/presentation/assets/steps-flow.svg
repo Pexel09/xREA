@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="430" viewBox="0 0 1280 430" font-family="Georgia, 'Times New Roman', serif">
+  <defs>
+    <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F5EBD8"/>
+      <stop offset="1" stop-color="#E8DFCE"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="430" fill="url(#pg)"/>
+  <rect x="14" y="14" width="1252" height="402" fill="none" stroke="#5A1E1B" stroke-width="2"/>
+  <text x="640" y="72" text-anchor="middle" font-size="34" letter-spacing="5" fill="#211B10">THE SIEGE CAMPAIGN</text>
+  <text x="640" y="102" text-anchor="middle" font-size="17" letter-spacing="4" fill="#5A1E1B" font-family="Verdana, sans-serif">SCAN &#8594; TRIAGE &#8594; LOGIC &#8594; PROTECT &#8594; REPORT &#8594; VERIFY</text>
+  <g>
+    <!-- step boxes: 6 columns -->
+    <g font-family="Verdana, sans-serif">
+      <!-- 1 scan -->
+      <rect x="40" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="130" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="130" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">I</text>
+      <text x="130" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">SCAN</text>
+      <text x="130" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">AST + literal</text>
+      <text x="130" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">exposure audit</text>
+      <!-- 2 triage -->
+      <rect x="248" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="338" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="338" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">II</text>
+      <text x="338" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">TRIAGE</text>
+      <text x="338" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">severity-ranked</text>
+      <text x="338" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">findings</text>
+      <!-- 3 logic -->
+      <rect x="456" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="546" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="546" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">III</text>
+      <text x="546" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">LOGIC</text>
+      <text x="546" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">control-flow &amp;</text>
+      <text x="546" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">secret review</text>
+      <!-- 4 protect -->
+      <rect x="664" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="754" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="754" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">IV</text>
+      <text x="754" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">PROTECT</text>
+      <text x="754" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">CFG flatten +</text>
+      <text x="754" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">literal seal</text>
+      <!-- 5 report -->
+      <rect x="872" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="962" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="962" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">V</text>
+      <text x="962" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">REPORT</text>
+      <text x="962" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">SARIF/JSON for</text>
+      <text x="962" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">CI gates</text>
+      <!-- 6 verify -->
+      <rect x="1080" y="140" width="180" height="170" fill="#FFF8F3" stroke="#5A1E1B" stroke-width="1.5"/>
+      <circle cx="1170" cy="185" r="24" fill="#5A1E1B"/>
+      <text x="1170" y="193" text-anchor="middle" fill="#E8DFCE" font-size="22" font-family="Georgia, serif">VI</text>
+      <text x="1170" y="240" text-anchor="middle" fill="#211B10" font-size="17" font-weight="bold" letter-spacing="1">VERIFY</text>
+      <text x="1170" y="266" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">server-side</text>
+      <text x="1170" y="284" text-anchor="middle" fill="#211B10" fill-opacity="0.75" font-size="12">authority</text>
+    </g>
+    <!-- arrows between boxes -->
+    <g stroke="#9E1B1B" stroke-width="2.5" fill="#9E1B1B">
+      <line x1="222" y1="225" x2="242" y2="225"/>
+      <path d="M242 225 l-8 -5 v10 Z"/>
+      <line x1="430" y1="225" x2="450" y2="225"/>
+      <path d="M450 225 l-8 -5 v10 Z"/>
+      <line x1="638" y1="225" x2="658" y2="225"/>
+      <path d="M658 225 l-8 -5 v10 Z"/>
+      <line x1="846" y1="225" x2="866" y2="225"/>
+      <path d="M866 225 l-8 -5 v10 Z"/>
+      <line x1="1054" y1="225" x2="1074" y2="225"/>
+      <path d="M1074 225 l-8 -5 v10 Z"/>
+    </g>
+  </g>
+  <text x="640" y="368" text-anchor="middle" font-size="16" fill="#211B10" fill-opacity="0.65" font-family="Verdana, sans-serif">Deny evidence, don&#8217;t just obscure code &#8212; verdicts live on servers you control.</text>
+</svg>

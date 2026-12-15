@@ -16,6 +16,11 @@ changes are easiest to review.
 
 Requirements: [Bun](https://bun.sh) 1.x and Git.
 
+New contributor or want the fast, guided path from clone to first merged
+change? Read [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) first -
+it covers the same setup below plus repo layout, desktop-app preview, and
+the first-change checklist.
+
 ```bash
 git clone https://github.com/<owner>/xREA.git
 cd xREA

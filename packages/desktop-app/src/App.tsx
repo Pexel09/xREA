@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { Sidebar } from './components/Sidebar';
 import type { ScreenName } from './components/Sidebar';
+import { OnboardingTour } from './components/OnboardingTour';
 import { TopBar } from './components/TopBar';
 import { DragDropOverlay } from './components/DragDropOverlay';
 import { Icon } from './components/Icon';
@@ -208,6 +209,9 @@ export function App() {
   const [extraFindings, setExtraFindings] = useState<FindingView[]>([]);
   const [logicRan, setLogicRan] = useState(false);
   const [screen, setScreen] = useState<ScreenName>(screenFromHash);
+  const [tourOpen, setTourOpen] = useState(
+    () => loadSettings(storage).onboardingTourCompleted === false,
+  );
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [previewEmpty, setPreviewEmpty] = useState(false);
@@ -638,6 +642,11 @@ export function App() {
     setSettings(saveSettings(storage, next));
   };
 
+  const completeTour = () => {
+    setTourOpen(false);
+    updateSettings({ onboardingTourCompleted: true });
+  };
+
   const pickFolder = async (title: string): Promise<string | null> => {
     const result = await pickFolderWith({
       openDialog: (options) => openDialog(options),
@@ -918,6 +927,7 @@ export function App() {
               settings={settings}
               keyStore={keyStore}
               projectName={projectName}
+              onReplayTour={() => setTourOpen(true)}
               onSettingsChange={updateSettings}
               onPurgeScanCache={() => {
                 clearHistory(storage);
@@ -947,6 +957,12 @@ export function App() {
           )}
         </main>
       </div>
+
+      <OnboardingTour
+        open={tourOpen}
+        onComplete={completeTour}
+        onNavigate={navigate}
+      />
 
       <DragDropOverlay visible={dragging} />
     </div>

@@ -15,6 +15,8 @@ export interface SettingsScreenProps {
   projectName?: string;
   /** Purge cached scan snapshots/history. Falls back to local storage keys. */
   onPurgeScanCache?: () => void;
+  /** Replay the first-run onboarding tour. */
+  onReplayTour?: () => void;
 }
 
 function SettingsSwitch({
@@ -99,6 +101,7 @@ export function SettingsScreen({
   onSettingsChange,
   projectName = 'sample-web-app',
   onPurgeScanCache,
+  onReplayTour,
 }: SettingsScreenProps) {
   const [cachePurged, setCachePurged] = useState(false);
   const [saveConfirmed, setSaveConfirmed] = useState(false);
@@ -201,6 +204,16 @@ export function SettingsScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
+          {onReplayTour !== undefined && (
+            <button
+              type="button"
+              onClick={onReplayTour}
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+            >
+              <Icon name="explore" className="text-title-md" />
+              <span className="font-label text-label-md uppercase">Replay Tour</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onSettingsChange({ ...DEFAULT_SETTINGS })}

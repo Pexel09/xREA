@@ -27,4 +27,25 @@ describe('settings store', () => {
     storage.setItem('xrea.settings.v1', '{"protectionPreset":"extreme"}');
     expect(loadSettings(storage).protectionPreset).toBe('balanced');
   });
+
+  it('ships the onboarding tour visible for fresh installs only', () => {
+    const storage = createMemoryStorage();
+    // Fresh install: the tour has not been seen yet.
+    expect(loadSettings(storage).onboardingTourCompleted).toBe(false);
+
+    // Completing the tour persists, and survives reload.
+    saveSettings(storage, {
+      ...DEFAULT_SETTINGS,
+      onboardingTourCompleted: true,
+    });
+    expect(loadSettings(storage).onboardingTourCompleted).toBe(true);
+
+    // Saved settings from before this field existed default to completed,
+    // so updating the app never interrupts existing users with the tour.
+    storage.setItem(
+      'xrea.settings.v1',
+      '{"defaultProviderId":"ollama","defaultModelByProvider":{},"protectionPreset":"balanced","telemetryOptIn":false}',
+    );
+    expect(loadSettings(storage).onboardingTourCompleted).toBe(true);
+  });
 });

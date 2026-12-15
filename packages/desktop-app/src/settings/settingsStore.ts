@@ -21,6 +21,11 @@ export const desktopSettingsSchema = z.object({
   // CI/CD gate.
   ciFailThreshold: z.union([z.literal(25), z.literal(40), z.literal(70)]).default(40),
   uploadSarifToGithub: z.boolean().default(false),
+  // First-run onboarding tour. The schema default (true) only applies to
+  // previously saved settings that predate this field, so an update never
+  // interrupts existing users; DEFAULT_SETTINGS ships false so a fresh
+  // install sees the tour once.
+  onboardingTourCompleted: z.boolean().default(true),
 });
 export type DesktopSettings = z.infer<typeof desktopSettingsSchema>;
 
@@ -35,6 +40,7 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   strictTamperHalt: false,
   ciFailThreshold: 40,
   uploadSarifToGithub: false,
+  onboardingTourCompleted: false,
 };
 
 const STORAGE_KEY = 'xrea.settings.v1';

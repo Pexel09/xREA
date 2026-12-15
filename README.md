@@ -78,6 +78,10 @@ Installation alone does not create them.
 Requirements: Bun 1.4+ (primary toolchain) and Node.js 20+ (Vite plugin and
 optional verification server).
 
+> **New to the project?** Follow the step-by-step guide in
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) - it walks you from an
+empty machine to your first merged change in about 15 minutes.
+
 ## Quick start
 
 The configuration contract is implemented in
@@ -210,6 +214,9 @@ each with a required `# reason`), and its headless CLI accepts
 
 ## Documentation
 
+- [Presentation](docs/presentation/README.md) — a visual tour of the project:
+  the six-step siege workflow, the numbers behind the toolkit, and the desktop
+  app screens exactly as designed in the Stitch design system.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, conventions, and review expectations.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting and scope.
 - [DISCLAIMER.md](DISCLAIMER.md) — responsible-use terms.
