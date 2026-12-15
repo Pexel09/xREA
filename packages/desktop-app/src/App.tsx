@@ -16,6 +16,17 @@ import { createProtectTransport } from './bridge/protectClient';
 import type { ProtectOutcome } from './bridge/protectClient';
 import { createKeyStore } from './bridge/keyStore';
 import { createReportTransport } from './bridge/reportClient';
+import {
+  createFixPromptSource,
+  createFixPromptStore,
+} from './bridge/fixPromptClient';
+import { createAgentTransport } from './agents/agentClient';
+import {
+  FIX_PROMPT_SYSTEM_PROMPT,
+  buildFixPromptUserText,
+} from './agents/prompts';
+import { loadConsent } from './llm/consent';
+import { LLM_PROVIDERS, getProvider } from './llm/providers';
 import { defaultConsentStorage } from './llm/consent';
 import type { LlmProviderId } from './llm/providers';
 import {
@@ -125,10 +136,17 @@ function mergeFindings(
   for (const finding of [...base, ...extra]) {
     if (seenIds.has(finding.id)) continue;
     seenIds.add(finding.id);
-    // Semantic dedupe applies only to logic-pass findings: distinct scan
+    // Semantic dedupe applies only to model-pass findings: distinct scan
     // findings (same file/line/title, different rule or column) must be
     // preserved so counts stay consistent with the results/protect pass.
-    if (finding.category === 'logic') {
+    if (
+      finding.category === 'logic' ||
+      finding.category === 'architecture' ||
+      finding.category === 'invariant' ||
+      // A resumed specialist run re-reports its security findings; dedupe
+      // those semantically too, not just by id.
+      (finding.category === 'vulnerability' && finding.rule === 'llm.security-agent')
+    ) {
       const key = `${finding.file}|${finding.line}|${finding.column}|${finding.rule}|${finding.title}`;
       if (seenLogicKeys.has(key)) continue;
       seenLogicKeys.add(key);
@@ -173,6 +191,8 @@ export function App() {
   const [protectTransport] = useState(() => createProtectTransport());
   const [keyStore] = useState(() => createKeyStore());
   const [reportTransport] = useState(() => createReportTransport());
+  const [fixPromptStore] = useState(() => createFixPromptStore());
+  const [agentTransport] = useState(() => createAgentTransport());
   const [storage] = useState(() => defaultConsentStorage());
   const [projectRegistry] = useState(() =>
     createProjectRegistry({ seedPreview: true }),
@@ -190,6 +210,7 @@ export function App() {
   const [screen, setScreen] = useState<ScreenName>(screenFromHash);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [pickerError, setPickerError] = useState<string | null>(null);
+  const [previewEmpty, setPreviewEmpty] = useState(false);
   const previousStatusRef = useRef(scan.status);
 
   const inTauri =
@@ -199,6 +220,68 @@ export function App() {
   const projectName =
     activeProject?.displayName ?? (inTauri ? 'No project selected' : MOCK_PROJECT_NAME);
   const projectRoot = scanRootFor(activeProject?.path);
+
+  // LLM fix prompts for novel findings ride the same per-project consent
+  // as the logic pass: no saved consent for the exact provider+model, no
+  // generation. The Logic review screen is where that consent is managed.
+  const projectKeyForConsent =
+    activeProject?.path ?? projectRoot ?? 'sample-web-app';
+  const generateLlmFixPrompt = useMemo(() => {
+    const providerId = settings.defaultProviderId;
+    const provider = getProvider(providerId) ?? LLM_PROVIDERS[0]!;
+    const model = (
+      settings.defaultModelByProvider[providerId] ?? provider.defaultModel
+    ).trim();
+    if (model === '') return undefined;
+    return async ({
+      finding,
+      excerptText,
+    }: {
+      finding: FindingView;
+      excerptText: string;
+    }): Promise<string> => {
+      // Read consent fresh: it is saved on the Logic review screen, whose
+      // state this shell does not share.
+      const record = loadConsent(storage, projectKeyForConsent);
+      if (record?.providerId !== providerId || record.modelId !== model) {
+        throw new Error(
+          'Save per-project consent for this model in Logic review first.',
+        );
+      }
+      if (provider.kind === 'cloud') {
+        const configured = await logicTransport
+          .hasApiKey(providerId)
+          .catch(() => false);
+        if (!configured) {
+          throw new Error(`Add an API key for ${provider.name} in Settings first.`);
+        }
+      }
+      return agentTransport.runAgent({
+        providerId,
+        model,
+        system: FIX_PROMPT_SYSTEM_PROMPT,
+        userText: buildFixPromptUserText(finding, excerptText),
+      });
+    };
+  }, [
+    storage,
+    projectKeyForConsent,
+    settings.defaultProviderId,
+    settings.defaultModelByProvider,
+    agentTransport,
+    logicTransport,
+  ]);
+
+  const fixPromptSource = useMemo(
+    () =>
+      createFixPromptSource({
+        store: fixPromptStore,
+        previewTransport,
+        previewRoot: projectRoot,
+        generateLlmPrompt: generateLlmFixPrompt,
+      }),
+    [fixPromptStore, previewTransport, projectRoot, generateLlmFixPrompt],
+  );
 
   // Which project a running scan belongs to. Captured at start so a project
   // switch after completion cannot attribute the score to the wrong project.
@@ -250,6 +333,9 @@ export function App() {
         protection: null,
         providerId: null,
         modelId: null,
+        // Persist scan caveats (including the OSV incomplete-check
+        // warning) so a restored report still shows them.
+        warnings: scan.report?.warnings ?? [],
       });
 
       // An incomplete scan must not become the stored baseline or persist a
@@ -471,6 +557,7 @@ export function App() {
       protection: null,
       providerId: info.providerId,
       modelId: info.modelId,
+      warnings: [],
     });
   };
 
@@ -512,6 +599,7 @@ export function App() {
       },
       providerId: null,
       modelId: null,
+      warnings: [],
     });
 
     if (activeProject === null) return;
@@ -613,16 +701,10 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-ground font-sans text-ink md:flex-row">
+    <div className="bg-parchment-ground text-light-on-surface font-body antialiased flex min-h-screen flex-col lg:flex-row parchment-roman-bg">
       <Sidebar
         screen={screen}
         projectName={projectName}
-        findingsCount={scanDone ? counts.total : 0}
-        footerNote={
-          scan.dataSource === 'bridge'
-            ? 'xREA Desktop'
-            : 'xREA Desktop · browser preview (mock data)'
-        }
         projects={workspace.projects}
         groups={workspace.groups}
         activeProjectId={activeProject?.id ?? null}
@@ -643,48 +725,62 @@ export function App() {
         onToggleGroup={(id) => void workspace.toggleGroup(id)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           screenLabel={SCREEN_LABELS[screen]}
           protection={protection}
           lastScanLabel={lastScanLabel}
+          onHome={() => navigate('overview')}
+          onToggleResultsEmpty={
+            screen === 'results' ? () => setPreviewEmpty((value) => !value) : undefined
+          }
+          previewingEmpty={previewEmpty}
         />
 
-        <main className="w-full px-4 py-6 md:px-6 lg:px-8">
-          {workspace.error !== null && (
-            <div
-              role="alert"
-              className="mb-4 flex items-start justify-between gap-4 rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
-            >
-              <span>{workspace.error}</span>
-              <button
-                type="button"
-                onClick={workspace.clearError}
-                aria-label="Dismiss project error"
-                className="shrink-0 rounded p-0.5 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+        {(workspace.error !== null || pickerError !== null) && (
+          <div className="px-gutter-lg pt-gutter-md flex flex-col gap-gutter-sm">
+            {workspace.error !== null && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-gutter-md rounded-sm bg-light-error-container text-light-on-error-container border border-light-error px-gutter-md py-gutter-sm font-body text-body-sm"
               >
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-          )}
+                <span>{workspace.error}</span>
+                <button
+                  type="button"
+                  onClick={workspace.clearError}
+                  aria-label="Dismiss project error"
+                  className="shrink-0 inline-flex items-center justify-center rounded-sm text-light-on-error-container hover:text-light-on-surface transition-colors duration-state-change"
+                >
+                  <Icon name="x" className="text-title-md" />
+                </button>
+              </div>
+            )}
 
-          {pickerError !== null && (
-            <div
-              role="alert"
-              className="mb-4 flex items-start justify-between gap-4 rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
-            >
-              <span>{pickerError}</span>
-              <button
-                type="button"
-                onClick={() => setPickerError(null)}
-                aria-label="Dismiss folder picker error"
-                className="shrink-0 rounded p-0.5 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            {pickerError !== null && (
+              <div
+                role="alert"
+                className="flex items-start justify-between gap-gutter-md rounded-sm bg-light-error-container text-light-on-error-container border border-light-error px-gutter-md py-gutter-sm font-body text-body-sm"
               >
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-          )}
+                <span>{pickerError}</span>
+                <button
+                  type="button"
+                  onClick={() => setPickerError(null)}
+                  aria-label="Dismiss folder picker error"
+                  className="shrink-0 inline-flex items-center justify-center rounded-sm text-light-on-error-container hover:text-light-on-surface transition-colors duration-state-change"
+                >
+                  <Icon name="x" className="text-title-md" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
+        <main
+          id={screen}
+          className={`flex-1 p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg${
+            screen === 'settings' ? ' max-w-5xl' : ''
+          }`}
+        >
           {screen === 'overview' && (
             <DashboardScreen
               protection={protection}
@@ -747,6 +843,7 @@ export function App() {
               onScanProject={startScan}
               onViewResults={() => navigate('results')}
               onProtect={() => navigate('protect')}
+              onOpenLogicReview={() => navigate('logic')}
             />
           )}
 
@@ -760,6 +857,7 @@ export function App() {
               currentFile={scan.currentFile}
               findings={scan.findings}
               projectName={projectName}
+              projectPath={activeProject?.path ?? ''}
               onStart={startScan}
               onCancel={scan.cancel}
               onViewResults={() => navigate('results')}
@@ -782,6 +880,7 @@ export function App() {
               }
               onLogicFindings={handleLogicFindings}
               onRunScan={startScan}
+              onOpenProtect={() => navigate('protect')}
             />
           )}
 
@@ -818,7 +917,12 @@ export function App() {
             <SettingsScreen
               settings={settings}
               keyStore={keyStore}
+              projectName={projectName}
               onSettingsChange={updateSettings}
+              onPurgeScanCache={() => {
+                clearHistory(storage);
+                setHistory([]);
+              }}
             />
           )}
 
@@ -837,6 +941,8 @@ export function App() {
               onClearSelection={() => setSelectedIds(new Set())}
               onRunScan={startScan}
               onProtect={() => navigate('protect')}
+              fixPromptSource={fixPromptSource}
+              previewEmpty={previewEmpty}
             />
           )}
         </main>

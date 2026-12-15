@@ -611,6 +611,92 @@ async fn run_logic_pass(
     .map_err(|error| error.to_string())?
 }
 
+/// Runs one specialist-agent model call: spawns the bridge in `agent`
+/// mode with caller-built system/user text (already consent- and
+/// preview-gated by the frontend) and returns the raw reply text. For
+/// cloud providers the API key is read here from Credential Manager —
+/// same contract as `run_logic_pass`. The reply is untrusted; the
+/// frontend validates and grounds it before use.
+fn run_agent_blocking(
+    provider_id: String,
+    model: String,
+    system: String,
+    user_text: String,
+) -> Result<String, String> {
+    let mut request = serde_json::json!({
+        "providerId": provider_id,
+        "model": model,
+        "system": system,
+        "userText": user_text,
+    });
+    if provider_id != "ollama" {
+        let entry = credential_entry(&provider_id)?;
+        let api_key = entry.get_password().map_err(|_| {
+            format!("No API key configured for {provider_id}. Add one in Settings.")
+        })?;
+        request["apiKey"] = serde_json::Value::String(api_key);
+    }
+    let body = request.to_string();
+    let value = run_bridge_json(&["agent".to_string()], &body)?;
+
+    match value.get("type").and_then(|v| v.as_str()) {
+        Some("agent-result") => value
+            .get("text")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .ok_or_else(|| "The agent bridge sent an unreadable response.".to_string()),
+        Some("error") => Err(bridge_error_message(&value, "The agent run could not finish.")),
+        _ => Err("The agent bridge sent an unreadable response.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn run_agent(
+    provider_id: String,
+    model: String,
+    system: String,
+    user_text: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_agent_blocking(provider_id, model, system, user_text)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Reads the project's CLAUDE.md/AGENTS.md invariants for the
+/// agentic-quality agent: spawns the bridge in `context` mode (inside-root
+/// reads only, capped) and returns both files' text (or nulls). Read-only.
+fn read_agent_context_blocking(root: String) -> Result<serde_json::Value, String> {
+    let resolved_root = resolve_root(Some(root));
+    let value = run_bridge_json(
+        &[
+            "context".to_string(),
+            resolved_root.to_string_lossy().into_owned(),
+        ],
+        "{}",
+    )?;
+
+    match value.get("type").and_then(|v| v.as_str()) {
+        Some("context") => Ok(serde_json::json!({
+            "claudeMd": value.get("claudeMd").cloned().unwrap_or(serde_json::Value::Null),
+            "agentsMd": value.get("agentsMd").cloned().unwrap_or(serde_json::Value::Null),
+        })),
+        Some("error") => Err(bridge_error_message(
+            &value,
+            "The project context could not be read.",
+        )),
+        _ => Err("The agent bridge sent an unreadable response.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn read_agent_context(root: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || read_agent_context_blocking(root))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// Builds the proposed merged shield.config.ts for the selected findings
 /// without writing anything. Returns the bridge preview payload.
 fn preview_config_blocking(
@@ -734,6 +820,12 @@ fn project_registry_migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/002_project_groups.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 3,
+            description: "fix prompt cache",
+            sql: include_str!("../migrations/003_fix_prompts.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -752,6 +844,8 @@ pub fn run() {
             cancel_scan,
             preview_snippets,
             run_logic_pass,
+            run_agent,
+            read_agent_context,
             preview_config,
             run_protect,
             has_api_key,

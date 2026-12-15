@@ -60,7 +60,7 @@ export function InlineNameInput({
           onCancel();
         }
       }}
-      className="w-full rounded-md border border-line bg-ground px-2 py-1 text-sm text-ink outline-none focus:border-faint"
+      className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
     />
   );
 }

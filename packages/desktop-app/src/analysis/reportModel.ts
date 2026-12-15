@@ -9,13 +9,13 @@ import { z } from 'zod';
  * path normalization) live in `result.ts`, which re-exports this module.
  */
 
-export const analysisKindSchema = z.enum(['secret', 'vulnerability']);
+export const analysisKindSchema = z.enum(['secret', 'vulnerability', 'dependency']);
 export type AnalysisKind = z.infer<typeof analysisKindSchema>;
 
 export const severitySchema = z.enum(['critical', 'high', 'medium', 'low', 'info']);
 export type Severity = z.infer<typeof severitySchema>;
 
-export const analysisToolSchema = z.enum(['gitleaks', 'semgrep']);
+export const analysisToolSchema = z.enum(['gitleaks', 'semgrep', 'osv']);
 export type AnalysisTool = z.infer<typeof analysisToolSchema>;
 
 export const toolRunStatusSchema = z.enum(['ok', 'unavailable', 'error', 'timeout']);
@@ -32,6 +32,10 @@ export const analysisItemSchema = z.object({
   tool: analysisToolSchema,
   rule: z.string().min(1),
   title: z.string().min(1),
+  /** Longer explanation when the analyzer provides one (gitleaks/semgrep items fall back to the title). */
+  explanation: z.string().optional(),
+  /** Advisory URL for dependency findings (OSV); absent for source analyzers. */
+  advisoryUrl: z.string().optional(),
   file: z.string().min(1),
   line: z.number().int().positive(),
   column: z.number().int().positive().nullable(),
@@ -53,6 +57,8 @@ export const scanSummarySchema = z.object({
   byKind: z.object({
     secret: z.number().int().nonnegative(),
     vulnerability: z.number().int().nonnegative(),
+    // Defaulted so reports serialized before dependency findings existed still parse.
+    dependency: z.number().int().nonnegative().default(0),
   }),
   bySeverity: z.object({
     critical: z.number().int().nonnegative(),
@@ -118,7 +124,11 @@ export function summarizeItems(
     low: 0,
     info: 0,
   };
-  const byKind: Record<AnalysisKind, number> = { secret: 0, vulnerability: 0 };
+  const byKind: Record<AnalysisKind, number> = {
+    secret: 0,
+    vulnerability: 0,
+    dependency: 0,
+  };
 
   for (const item of items) {
     byKind[item.kind] += 1;

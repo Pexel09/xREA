@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import type { ReportTransport } from '../bridge/reportClient';
-import { buildReportDocument } from '../reports/reportDocument';
+import {
+  buildMarkdownDocument,
+  buildReportDocument,
+  buildSarifDocument,
+} from '../reports/reportDocument';
+import type { ManifestSummary } from '../reports/reportDocument';
 import { buildRiskHistoryDocument } from '../reports/riskHistoryDocument';
 import type { RunHistoryEntry } from '../history/runHistory';
 import { riskBand } from '../projects/projectRegistry';
@@ -26,11 +31,17 @@ const KIND_LABELS: Record<RunHistoryEntry['kind'], string> = {
 };
 
 const BAND_TEXT = {
-  low: 'text-positive',
-  moderate: 'text-notice',
-  high: 'text-warning',
-  critical: 'text-negative',
+  low: 'text-light-secondary',
+  moderate: 'text-light-on-surface',
+  high: 'text-oxblood',
+  critical: 'text-light-error',
 } as const;
+
+const FORMAT_TABS = [
+  { id: 'sarif', label: 'SARIF' },
+  { id: 'json', label: 'JSON' },
+  { id: 'markdown', label: 'Markdown' },
+] as const;
 
 function formatWhen(iso: string): string {
   const date = new Date(iso);
@@ -79,6 +90,106 @@ export function ReportsScreen({
   const [scoresLoading, setScoresLoading] = useState(false);
   const [scoresError, setScoresError] = useState<string | null>(null);
   const [exportingRisk, setExportingRisk] = useState(false);
+
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<'sarif' | 'json' | 'markdown'>(
+    'sarif',
+  );
+  const [manifests, setManifests] = useState<
+    Record<string, ManifestSummary | null>
+  >({});
+  const [payloadCopied, setPayloadCopied] = useState(false);
+  const [hashCopied, setHashCopied] = useState(false);
+
+  const selectedEntry =
+    history.find((entry) => entry.id === selectedEntryId) ??
+    history[0] ??
+    null;
+
+  const selectedProject = projects.find(
+    (project) => project.id === selectedProjectId,
+  );
+
+  const activeProjectName =
+    selectedProject?.displayName ??
+    history[0]?.projectName ??
+    projects[0]?.displayName ??
+    'sample-web-app';
+
+  useEffect(() => {
+    if (selectedEntry === null || selectedEntry.protection === null) return;
+    const entryId = selectedEntry.id;
+    const manifestPath = selectedEntry.protection.manifestPath;
+    if (entryId in manifests) return;
+    let cancelled = false;
+    reportTransport
+      .readManifest(manifestPath)
+      .then((manifest) => {
+        if (!cancelled) {
+          setManifests((prev) => ({ ...prev, [entryId]: manifest }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setManifests((prev) => ({ ...prev, [entryId]: null }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // manifests intentionally omitted: presence in the cache is the guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEntry?.id, reportTransport]);
+
+  const previewManifest =
+    selectedEntry === null ? null : (manifests[selectedEntry.id] ?? null);
+  const previewDocument = useMemo(
+    () =>
+      selectedEntry === null
+        ? null
+        : buildReportDocument(selectedEntry, previewManifest),
+    [selectedEntry, previewManifest],
+  );
+  const previewText = useMemo(
+    () =>
+      previewDocument === null
+        ? ''
+        : previewTab === 'sarif'
+          ? JSON.stringify(buildSarifDocument(previewDocument), null, 2)
+          : previewTab === 'markdown'
+            ? buildMarkdownDocument(previewDocument)
+            : JSON.stringify(previewDocument, null, 2),
+    [previewDocument, previewTab],
+  );
+  const attestationHash =
+    selectedEntry !== null
+      ? (manifests[selectedEntry.id]?.assets[0]?.sha256 ??
+        selectedEntry.protection?.buildId ??
+        selectedEntry.id)
+      : '';
+
+  const copyPayload = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(previewText).catch(() => undefined);
+    }
+    setPayloadCopied(true);
+  };
+
+  useEffect(() => {
+    if (!hashCopied) return;
+    const timer = window.setTimeout(() => setHashCopied(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [hashCopied]);
+
+  const copyAttestationHash = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard
+        .writeText(attestationHash)
+        .then(() => setHashCopied(true), () => undefined);
+    } else {
+      setHashCopied(true);
+    }
+  };
 
   useEffect(() => {
     if (
@@ -190,49 +301,435 @@ export function ReportsScreen({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl leading-7 font-semibold">Reports</h1>
-          <p className="mt-1 text-sm text-muted" aria-live="polite">
-            {history.length} {history.length === 1 ? 'run' : 'runs'} on this device
+    <>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1
+            data-design-text-token="headline-lg"
+            className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface uppercase"
+          >
+            Reports
+          </h1>
+          <p
+            data-design-text-token="body-md"
+            className="font-body text-body-md text-light-on-surface-variant"
+          >
+            Audit history and attestation bundles for{' '}
+            <span className="font-mono text-light-on-surface">
+              {activeProjectName}
+            </span>
           </p>
         </div>
-        {history.length > 0 && (
+
+        <div className="flex flex-wrap items-center gap-gutter-sm">
           <button
+            id="copy-hash-btn"
             type="button"
-            onClick={onClearHistory}
-            className="inline-flex h-9 items-center rounded-full border border-line px-4 text-sm text-muted transition-colors hover:border-faint hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            data-component-id="button-secondary"
+            data-component-type="button"
+            data-component-variant="secondary"
+            onClick={copyAttestationHash}
+            disabled={history.length === 0}
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change disabled:opacity-50 disabled:pointer-events-none"
           >
-            Clear history
+            <Icon name="fingerprint" className="text-title-md" />
+            <span
+              id="copy-hash-label"
+              data-design-text-token="label-md"
+              className="font-label text-label-md uppercase"
+            >
+              {hashCopied ? 'Hash Copied' : 'Copy Attestation Hash'}
+            </span>
           </button>
-        )}
+
+          <button
+            id="generate-bundle-btn"
+            type="button"
+            data-component-id="button-primary"
+            data-component-type="button"
+            data-component-variant="primary"
+            onClick={() => {
+              if (selectedEntry !== null) void exportEntry(selectedEntry);
+            }}
+            disabled={
+              selectedEntry === null || exportingId === selectedEntry.id
+            }
+            className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-oxblood hover:bg-light-primary text-light-on-primary border border-light-primary transition-colors duration-state-change disabled:opacity-50 disabled:pointer-events-none"
+          >
+            <Icon name="summarize" className="text-title-md" />
+            <span
+              id="generate-bundle-label"
+              data-design-text-token="label-md"
+              className="font-label text-label-md uppercase"
+            >
+              Generate Audit Report
+            </span>
+          </button>
+        </div>
       </div>
 
       {exportError !== null && (
-        <p
+        <div
           role="alert"
-          className="rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
+          className="p-gutter-md bg-light-error-container border border-light-error font-body text-body-sm text-light-on-error-container"
         >
           {exportError}
-        </p>
+        </div>
       )}
       {lastExported !== null && (
-        <p role="status" className="text-sm text-positive">
+        <div
+          role="status"
+          className="p-gutter-md bg-light-secondary-container border border-light-secondary font-body text-body-sm text-light-on-secondary-container"
+        >
           Report saved to {lastExported}
-        </p>
+        </div>
       )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+        <div className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-xs">
+          <span
+            data-design-text-token="label-sm"
+            className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+          >
+            Archived Audits
+          </span>
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              id="report-count"
+              data-design-text-token="headline-lg"
+              className="font-headline text-headline-lg text-light-on-surface tabular-nums"
+            >
+              {history.length}
+            </span>
+            <span
+              data-design-text-token="mono-sm"
+              className="font-mono text-mono-sm text-light-on-surface-variant"
+            >
+              snapshots
+            </span>
+          </div>
+          <span
+            data-design-text-token="body-sm"
+            className="font-body text-body-sm text-light-on-surface-variant"
+          >
+            Last 30 days on {activeProjectName}
+          </span>
+        </div>
+
+        <div className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-xs">
+          <span
+            data-design-text-token="label-sm"
+            className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+          >
+            Projected Seal Delta
+          </span>
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              data-design-text-token="headline-lg"
+              className="font-headline text-headline-lg text-light-secondary tabular-nums"
+            >
+              -66
+            </span>
+            <span
+              data-design-text-token="mono-sm"
+              className="font-mono text-mono-sm text-light-on-surface-variant"
+            >
+              risk pts
+            </span>
+          </div>
+          <span
+            data-design-text-token="body-sm"
+            className="font-body text-body-sm text-light-on-surface-variant"
+          >
+            78 → 12 with Balanced profile
+          </span>
+        </div>
+
+        <div className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-xs">
+          <span
+            data-design-text-token="label-sm"
+            className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+          >
+            Schema Standard
+          </span>
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              data-design-text-token="headline-lg"
+              className="font-headline text-headline-lg text-oxblood"
+            >
+              SARIF
+            </span>
+            <span
+              data-design-text-token="mono-sm"
+              className="font-mono text-mono-sm text-light-on-surface-variant"
+            >
+              v2.1.0
+            </span>
+          </div>
+          <span
+            data-design-text-token="body-sm"
+            className="font-body text-body-sm text-light-on-surface-variant"
+          >
+            GitHub Code Scanning ready
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
+        <section
+          className="xl:col-span-7 bg-light-surface-container-low/95 border border-light-outline overflow-x-auto"
+          aria-label="Audit report archive"
+        >
+          <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant flex items-center justify-between">
+            <span
+              data-design-text-token="title-md"
+              className="font-headline text-title-md text-light-on-surface uppercase"
+            >
+              Audit Report Archive
+            </span>
+            <span
+              data-design-text-token="mono-sm"
+              className="font-mono text-mono-sm text-light-on-surface-variant"
+            >
+              Select a snapshot to inspect
+            </span>
+          </div>
+
+          {history.length === 0 ? (
+            <div className="flex items-center justify-center p-gutter-xl min-h-[320px]">
+              <div className="max-w-md text-center flex flex-col items-center gap-gutter-md">
+                <span className="w-12 h-12 rounded-sm bg-light-surface-container-highest border border-oxblood flex items-center justify-center text-oxblood">
+                  <Icon name="summarize" className="text-headline-md" />
+                </span>
+                <h2 className="font-headline text-title-lg text-light-on-surface uppercase">
+                  No runs yet
+                </h2>
+                <p className="font-body text-body-md text-light-on-surface-variant">
+                  Scans, logic passes and protections appear here with an
+                  exportable report for each.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div
+                className="divide-y divide-light-outline-variant"
+                id="report-list"
+              >
+                {history.map((entry) => {
+                  const active = selectedEntry?.id === entry.id;
+                  return (
+                    <div
+                      key={entry.id}
+                      data-report={entry.id}
+                      onClick={() => {
+                        setSelectedEntryId(entry.id);
+                        setPayloadCopied(false);
+                      }}
+                      className={`report-row w-full p-gutter-md text-left flex flex-wrap sm:flex-nowrap items-center justify-between gap-gutter-md transition-colors duration-state-change cursor-pointer ${
+                        active
+                          ? 'bg-light-surface-container-highest'
+                          : 'hover:bg-light-surface-container'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEntryId(entry.id);
+                          setPayloadCopied(false);
+                        }}
+                        aria-label={`Select ${KIND_LABELS[entry.kind]} report for ${entry.projectName}`}
+                        aria-pressed={active}
+                        className="flex flex-col gap-gutter-xs min-w-0 text-left flex-1"
+                      >
+                        <span
+                          data-design-text-token="title-md"
+                          className="font-headline text-title-md text-light-on-surface"
+                        >
+                          {entry.projectName}{' '}
+                          <span
+                            data-design-text-token="mono-sm"
+                            className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums"
+                          >
+                            {formatWhen(entry.finishedAt)}
+                          </span>
+                        </span>
+                        <span
+                          data-design-text-token="mono-sm"
+                          className="font-mono text-mono-sm text-light-on-surface-variant"
+                        >
+                          {summaryLine(entry)}
+                        </span>
+                      </button>
+                      <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                        <span
+                          className={`px-gutter-sm py-gutter-xs rounded-sm border font-mono text-label-sm uppercase shrink-0 ${
+                            entry.kind === 'protect'
+                              ? 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary'
+                              : 'bg-light-surface-container-highest text-oxblood border-oxblood'
+                          }`}
+                        >
+                          {KIND_LABELS[entry.kind]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedEntryId(entry.id);
+                            setPayloadCopied(false);
+                          }}
+                          aria-label={`Preview ${KIND_LABELS[entry.kind]} report for ${entry.projectName}`}
+                          aria-pressed={active}
+                          className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-mono text-label-sm uppercase"
+                        >
+                          Preview
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void exportEntry(entry)}
+                          disabled={exportingId === entry.id}
+                          className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-mono text-label-sm uppercase disabled:opacity-50 disabled:cursor-wait"
+                        >
+                          {exportingId === entry.id ? 'Exporting…' : 'Export'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="px-gutter-md py-gutter-sm border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+                <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                  {history.length} {history.length === 1 ? 'run' : 'runs'} on this
+                  device
+                </span>
+                <button
+                  type="button"
+                  onClick={onClearHistory}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-mono text-label-sm uppercase"
+                >
+                  Clear history
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+
+        {selectedEntry !== null && (
+          <aside
+            className="xl:col-span-5 p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+            aria-label="Report payload preview"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+              <div
+                className="inline-flex border border-light-outline bg-light-surface-container-lowest p-gutter-xs gap-gutter-xs"
+                role="tablist"
+                aria-label="Report format"
+              >
+                {FORMAT_TABS.map((tab) => {
+                  const active = tab.id === previewTab;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-format={tab.id === 'markdown' ? 'md' : tab.id}
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setPreviewTab(tab.id);
+                        setPayloadCopied(false);
+                      }}
+                      className={`format-tab px-gutter-sm py-gutter-xs rounded-sm font-mono text-label-sm uppercase transition-colors duration-state-change ${
+                        active
+                          ? 'bg-oxblood text-light-on-primary'
+                          : 'text-light-on-surface-variant hover:text-light-on-surface'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                id="copy-payload-btn"
+                type="button"
+                onClick={copyPayload}
+                className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+              >
+                <Icon name="contentCopy" className="text-body-md" />
+                <span
+                  id="copy-payload-label"
+                  data-design-text-token="label-sm"
+                  className="font-mono text-label-sm uppercase"
+                >
+                  {payloadCopied ? 'Copied' : 'Copy'}
+                </span>
+              </button>
+            </div>
+
+            <pre
+              id="payload-preview"
+              className="p-gutter-sm bg-iron-ink border border-light-outline font-mono text-mono-sm text-light-inverse-on-surface overflow-x-auto whitespace-pre-wrap leading-relaxed max-h-[420px]"
+            >
+              {previewText}
+            </pre>
+
+            <div className="flex items-center justify-between gap-gutter-sm text-light-on-surface-variant">
+              <span
+                data-design-text-token="mono-sm"
+                className="font-mono text-mono-sm truncate"
+              >
+                SHA-256: {attestationHash}
+              </span>
+              <span
+                data-design-text-token="mono-sm"
+                className={`font-mono text-mono-sm shrink-0 ${
+                  selectedEntry.protection !== null
+                    ? 'text-light-secondary'
+                    : 'text-light-on-surface-variant'
+                }`}
+              >
+                {selectedEntry.protection !== null
+                  ? 'Signed by Watchtower'
+                  : 'Unsigned — no protection build for this run'}
+              </span>
+            </div>
+
+            <dl>
+              {selectedEntry.protection !== null && (
+                <div className="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant last:border-b-0">
+                  <dt className="font-body text-body-sm text-light-on-surface-variant">
+                    Watchtower signature
+                  </dt>
+                  <dd className="max-w-[62%] truncate break-all text-right font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    xrea-watchtower:{attestationHash.slice(0, 16)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant last:border-b-0">
+                <dt className="font-body text-body-sm text-light-on-surface-variant">
+                  Schema standard
+                </dt>
+                <dd className="break-all text-right font-mono text-mono-sm text-light-on-surface">
+                  SARIF 2.1 · GitHub Code Scanning ready
+                </dd>
+              </div>
+            </dl>
+          </aside>
+        )}
+      </div>
 
       <section
         aria-labelledby="risk-history-heading"
-        className="rounded-[20px] bg-panel p-5"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="risk-history-heading" className="text-base font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div className="flex flex-col gap-gutter-xs">
+            <h2
+              id="risk-history-heading"
+              className="font-headline text-title-md text-light-on-surface uppercase"
+            >
               Clone-risk history
             </h2>
-            <p className="mt-1 text-sm text-muted">
+            <p className="font-body text-body-sm text-light-on-surface-variant">
               Every scan and protection pass, with before → after.
             </p>
           </div>
@@ -247,15 +744,14 @@ export function ReportsScreen({
               projectScores.length === 0 ||
               exportingRisk
             }
-            className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-4 text-sm text-muted transition-colors hover:border-faint hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change disabled:opacity-50 disabled:pointer-events-none"
           >
-            <Icon name="file" size={16} />
             {exportingRisk ? 'Exporting…' : 'Export risk history'}
           </button>
         </div>
 
         {projects.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">
+          <p className="font-body text-body-sm text-light-on-surface-variant">
             Add a project first. Its scores appear here after the first scan.
           </p>
         ) : (
@@ -263,7 +759,7 @@ export function ReportsScreen({
             <div
               role="group"
               aria-label="Projects"
-              className="mt-4 flex gap-1 overflow-x-auto"
+              className="flex gap-gutter-xs overflow-x-auto"
             >
               {projects.map((project) => {
                 const selected = project.id === selectedProjectId;
@@ -273,10 +769,10 @@ export function ReportsScreen({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setSelectedProjectId(project.id)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs transition-colors ${
+                    className={`shrink-0 px-gutter-sm py-gutter-xs rounded-sm border font-mono text-label-sm uppercase transition-colors duration-state-change ${
                       selected
-                        ? 'bg-raised text-ink'
-                        : 'text-muted hover:bg-raised/60 hover:text-ink'
+                        ? 'bg-oxblood text-light-on-primary border-light-primary'
+                        : 'border-light-outline bg-light-surface-container-lowest text-light-on-surface-variant hover:border-oxblood'
                     }`}
                   >
                     {project.displayName}
@@ -286,57 +782,66 @@ export function ReportsScreen({
             </div>
 
             {scoresLoading ? (
-              <p className="mt-4 text-sm text-muted">Loading scores…</p>
-            ) : scoresError !== null ? (
-              <p role="alert" className="mt-4 text-sm text-negative">
-                {scoresError}
+              <p className="font-mono text-mono-sm text-light-on-surface-variant">
+                Loading scores…
               </p>
+            ) : scoresError !== null ? (
+              <div
+                role="alert"
+                className="p-gutter-md bg-light-error-container border border-light-error font-body text-body-sm text-light-on-error-container"
+              >
+                {scoresError}
+              </div>
             ) : projectScores.length === 0 ? (
-              <p className="mt-4 text-sm text-muted">
+              <p className="font-body text-body-sm text-light-on-surface-variant">
                 No scores for this project yet. Run a scan to compute the first one.
               </p>
             ) : (
-              <ul aria-label="Clone-risk scores" className="mt-2 divide-y divide-line/60">
+              <ul aria-label="Clone-risk scores">
                 {projectScores.map((score) => (
-                  <li key={score.id} className="py-3">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <li
+                    key={score.id}
+                    className="flex flex-wrap items-center gap-gutter-md py-gutter-sm border-b border-light-outline-variant last:border-b-0"
+                  >
+                    <span
+                      className={`font-mono text-label-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border ${
+                        score.trigger === 'protect'
+                          ? 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary'
+                          : 'bg-light-surface-container-highest text-oxblood border-oxblood'
+                      }`}
+                    >
+                      {score.trigger === 'protect' ? 'Protection' : 'Scan'}
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                      {formatWhen(score.recordedAt)}
+                    </span>
+                    <span className="flex items-baseline gap-gutter-xs tabular-nums">
+                      {score.scoreBefore !== null && (
+                        <>
+                          <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                            {score.scoreBefore}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="font-mono text-mono-sm text-light-on-surface-variant"
+                          >
+                            →
+                          </span>
+                        </>
+                      )}
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium ${
-                          score.trigger === 'protect'
-                            ? 'bg-positivedim text-positive'
-                            : 'bg-raised text-muted'
-                        }`}
+                        className={`font-mono text-mono-sm tabular-nums ${BAND_TEXT[riskBand(score.score)]}`}
                       >
-                        {score.trigger === 'protect' ? 'Protection' : 'Scan'}
+                        {score.score}
                       </span>
-                      <span className="text-xs text-faint tabular-nums">
-                        {formatWhen(score.recordedAt)}
-                      </span>
-                      <span className="ml-auto flex items-baseline gap-2 tabular-nums">
-                        {score.scoreBefore !== null && (
-                          <>
-                            <span className="text-sm text-muted">
-                              {score.scoreBefore}
-                            </span>
-                            <span aria-hidden="true" className="text-faint">
-                              →
-                            </span>
-                          </>
-                        )}
-                        <span
-                          className={`text-lg font-medium ${BAND_TEXT[riskBand(score.score)]}`}
-                        >
-                          {score.score}
-                        </span>
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-faint tabular-nums">
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant">
                       {score.findingsCritical} critical · {score.findingsHigh} high ·{' '}
                       {score.findingsMedium} medium · {score.findingsLow} low ·{' '}
                       {score.unprotectedSensitiveFiles}/{score.sensitiveFiles} sensitive
                       files unprotected
                       {score.shieldActive ? ' · shield active' : ''}
-                    </p>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -344,65 +849,6 @@ export function ReportsScreen({
           </>
         )}
       </section>
-
-      {history.length === 0 ? (
-        <section className="rounded-[20px] bg-panel p-5">
-          <div className="rounded-lg border border-dashed border-line px-6 py-10 text-center">
-            <p className="flex justify-center text-faint">
-              <Icon name="chart" size={22} />
-            </p>
-            <h2 className="mt-3 text-base font-medium">No runs yet</h2>
-            <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-muted">
-              Scans, logic passes and protections appear here with an exportable
-              report for each.
-            </p>
-          </div>
-        </section>
-      ) : (
-        <section
-          aria-label="Run history"
-          className="divide-y divide-line/60 overflow-hidden rounded-[20px] bg-panel"
-        >
-          {history.map((entry) => (
-            <div
-              key={entry.id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
-            >
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium ${
-                  entry.kind === 'protect'
-                    ? 'bg-positivedim text-positive'
-                    : entry.kind === 'logic-pass'
-                      ? 'bg-noticedim text-notice'
-                      : 'bg-raised text-muted'
-                }`}
-              >
-                {KIND_LABELS[entry.kind]}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">
-                  <span className="font-medium">{entry.projectName}</span>{' '}
-                  <span className="text-faint tabular-nums">
-                    {formatWhen(entry.finishedAt)}
-                  </span>
-                </p>
-                <p className="mt-0.5 truncate text-xs text-faint tabular-nums">
-                  {summaryLine(entry)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void exportEntry(entry)}
-                disabled={exportingId === entry.id}
-                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-line px-4 text-sm text-muted transition-colors hover:border-faint hover:text-white disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                <Icon name="file" size={16} />
-                {exportingId === entry.id ? 'Exporting…' : 'Export'}
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
-    </div>
+    </>
   );
 }

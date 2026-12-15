@@ -22,8 +22,17 @@ export interface PreviewLine {
   redacted: boolean;
 }
 
+export interface PreviewFindingCategory {
+  line: number;
+  category: FindingCategory;
+}
+
 export interface PreviewExcerpt {
   findingLines: number[];
+  /** Category per entry of `findingLines` (parallel array). */
+  categories?: FindingCategory[];
+  /** Line/category pair for every finding in this excerpt. */
+  findingCategories?: PreviewFindingCategory[];
   lines: PreviewLine[];
 }
 
@@ -34,10 +43,21 @@ export interface PreviewFile {
 
 export interface PreviewPayload {
   files: PreviewFile[];
+  /** Every category represented in the preview, in first-seen order. */
+  categories?: FindingCategory[];
   findingsCount: number;
   totalChars: number;
   estimatedTokens: number;
 }
+
+export const findingCategorySchema = z.enum([
+  'secret',
+  'vulnerability',
+  'logic',
+  'dependency',
+  'architecture',
+  'invariant',
+]);
 
 export const previewLineSchema = z.object({
   lineNumber: z.number().int().positive(),
@@ -52,11 +72,24 @@ export const previewPayloadSchema = z.object({
       excerpts: z.array(
         z.object({
           findingLines: z.array(z.number().int().positive()),
+          // Defaulted so payloads built before categories were retained
+          // (and hand-built test payloads) still validate; buildPreview
+          // always emits them.
+          categories: z.array(findingCategorySchema).default([]),
+          findingCategories: z
+            .array(
+              z.object({
+                line: z.number().int().positive(),
+                category: findingCategorySchema,
+              }),
+            )
+            .default([]),
           lines: z.array(previewLineSchema),
         }),
       ),
     }),
   ),
+  categories: z.array(findingCategorySchema).default([]),
   findingsCount: z.number().int().nonnegative(),
   totalChars: z.number().int().nonnegative(),
   estimatedTokens: z.number().int().nonnegative(),
@@ -77,6 +110,7 @@ interface ExcerptRange {
   start: number;
   end: number;
   findingLines: number[];
+  findingCategories: PreviewFindingCategory[];
 }
 
 export function buildPreview(
@@ -122,8 +156,14 @@ export function buildPreview(
       if (last !== undefined && start <= last.end + 1) {
         last.end = Math.max(last.end, end);
         last.findingLines.push(finding.line);
+        last.findingCategories.push({ line: finding.line, category: finding.category });
       } else {
-        ranges.push({ start, end, findingLines: [finding.line] });
+        ranges.push({
+          start,
+          end,
+          findingLines: [finding.line],
+          findingCategories: [{ line: finding.line, category: finding.category }],
+        });
       }
     }
 
@@ -145,15 +185,30 @@ export function buildPreview(
           totalChars += text.length;
         }
       }
-      return { findingLines: range.findingLines, lines: excerptLines };
+      return {
+        findingLines: range.findingLines,
+        categories: range.findingCategories.map((entry) => entry.category),
+        findingCategories: range.findingCategories,
+        lines: excerptLines,
+      };
     });
 
     findingsCount += merged.reduce((sum, range) => sum + range.findingLines.length, 0);
     files.push({ file, excerpts });
   }
 
+  const categories: FindingCategory[] = [];
+  for (const file of files) {
+    for (const excerpt of file.excerpts) {
+      for (const entry of excerpt.findingCategories ?? []) {
+        if (!categories.includes(entry.category)) categories.push(entry.category);
+      }
+    }
+  }
+
   return {
     files,
+    categories,
     findingsCount,
     totalChars,
     estimatedTokens: Math.ceil(totalChars / 4),

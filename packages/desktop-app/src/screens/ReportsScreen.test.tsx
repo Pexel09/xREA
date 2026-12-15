@@ -45,6 +45,7 @@ const protectEntry: RunHistoryEntry = {
   },
   providerId: null,
   modelId: null,
+  warnings: [],
 };
 
 describe('ReportsScreen', () => {

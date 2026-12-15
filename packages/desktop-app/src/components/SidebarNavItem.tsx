@@ -4,36 +4,37 @@ import type { IconName } from './Icon';
 export interface SidebarNavItemProps {
   icon: IconName;
   label: string;
+  href: string;
   active: boolean;
   onSelect: () => void;
-  badgeCount?: number;
 }
 
-/** Sidebar row: active state is label brightness on the shared ground. */
+/** Sidebar anchor row; active destination is solid oxblood with parchment text. */
 export function SidebarNavItem({
   icon,
   label,
+  href,
   active,
   onSelect,
-  badgeCount,
 }: SidebarNavItemProps) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
+    <a
+      href={href}
+      role="button"
+      onClick={(event) => {
+        event.preventDefault();
+        onSelect();
+      }}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`flex h-[34px] flex-1 items-center justify-center gap-2.5 rounded-lg px-3 text-left text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:w-full md:flex-none md:justify-start ${
-        active ? 'font-medium text-white' : 'text-[#b9b9b9] hover:text-white'
+      className={`px-gutter-sm py-gutter-xs rounded-sm inline-flex items-center gap-gutter-sm ${
+        active
+          ? 'bg-oxblood text-light-on-primary border border-light-primary'
+          : 'text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change'
       }`}
     >
-      <Icon name={icon} size={16} />
-      <span className="hidden min-[520px]:inline">{label}</span>
-      {badgeCount !== undefined && badgeCount > 0 && (
-        <span className="ml-auto rounded-full bg-raised px-1.5 py-0.5 text-[11px] leading-4 font-medium text-muted tabular-nums">
-          {badgeCount}
-        </span>
-      )}
-    </button>
+      <Icon name={icon} className="text-title-md" />
+      <span className="font-body text-body-md">{label}</span>
+    </a>
   );
 }

@@ -144,4 +144,161 @@ describe('LogicReviewScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run a scan' }));
     expect(onRunScan).toHaveBeenCalledTimes(1);
   });
+
+  it('runs specialist agents only after consent and preview, then reports findings', async () => {
+    const onLogicFindings = vi.fn();
+    const agentTransport = {
+      dataSource: 'mock' as const,
+      runAgent: vi.fn(async ({ system }: { system: string }) =>
+        system.includes('security reviewer')
+          ? JSON.stringify({
+              findings: [
+                { file: 'src/features/reporting/export.ts', line: 42, summary: 'Confirmed eval sink.', severity: 'high' },
+              ],
+            })
+          : JSON.stringify({
+              findings: [
+                {
+                  file: 'src/features/reporting/export.ts',
+                  line: 42,
+                  summary: 'Direct eval contradicts the server-only rule.',
+                  severity: 'medium',
+                  invariant: 'All external API calls go through the server',
+                },
+              ],
+            }),
+      ),
+    };
+    const agentContextTransport = {
+      dataSource: 'mock' as const,
+      readInvariants: vi.fn(async () => ({
+        claudeMd: '- All external API calls go through the server.',
+        agentsMd: null,
+      })),
+    };
+    renderScreen({ onLogicFindings, agentTransport, agentContextTransport });
+
+    const runAgents = () =>
+      screen.getByRole('button', { name: 'Run specialist agents' }) as HTMLButtonElement;
+    expect(runAgents().disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save for this project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build preview' }));
+    await waitFor(() => expect(screen.getByText(/return eval\(input\);/)).toBeTruthy());
+    // The redacted CLAUDE.md instruction text is shown with the preview
+    // and must be explicitly approved before it can be sent.
+    fireEvent.click(
+      await screen.findByLabelText(/approve sending this redacted project instruction/i),
+    );
+    expect(runAgents().disabled).toBe(false);
+
+    fireEvent.click(runAgents());
+
+    expect(await screen.findByText(/agent findings added/)).toBeTruthy();
+    expect(agentContextTransport.readInvariants).toHaveBeenCalled();
+    expect(onLogicFindings).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ category: 'vulnerability', rule: 'llm.security-agent' }),
+        expect.objectContaining({
+          category: 'invariant',
+          invariant: 'All external API calls go through the server',
+        }),
+      ]),
+      expect.objectContaining({ providerId: 'ollama' }),
+    );
+  });
+
+  function specialistTransports() {
+    const onLogicFindings = vi.fn();
+    const runAgent = vi.fn(async ({ system }: { system: string }) =>
+      system.includes('security reviewer')
+        ? JSON.stringify({
+            findings: [
+              { file: 'src/features/reporting/export.ts', line: 42, summary: 'Confirmed eval sink.', severity: 'high' },
+            ],
+          })
+        : JSON.stringify({
+            findings: [
+              {
+                file: 'src/features/reporting/export.ts',
+                line: 42,
+                summary: 'Direct eval contradicts the server-only rule.',
+                severity: 'medium',
+                invariant: 'All external API calls go through the server',
+              },
+            ],
+          }),
+    );
+    const agentContextTransport = {
+      dataSource: 'mock' as const,
+      readInvariants: vi.fn(async () => ({
+        claudeMd: '- All external API calls go through the server.',
+        agentsMd: null,
+      })),
+    };
+    return { onLogicFindings, runAgent, agentContextTransport };
+  }
+
+  it('runs only the security agent until instruction text is approved, then the agentic-quality check on approval', async () => {
+    const { onLogicFindings, runAgent, agentContextTransport } = specialistTransports();
+    renderScreen({ onLogicFindings, agentTransport: { dataSource: 'mock', runAgent }, agentContextTransport });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save for this project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build preview' }));
+    await waitFor(() => expect(screen.getByText(/return eval\(input\);/)).toBeTruthy());
+    await screen.findByLabelText(/approve sending this redacted project instruction/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run specialist agents' }));
+
+    expect(await screen.findByText(/security .* added\. Agentic-quality check paused/)).toBeTruthy();
+    expect(runAgent).toHaveBeenCalledTimes(1);
+    expect(runAgent.mock.calls[0]?.[0]).toMatchObject({
+      system: expect.stringContaining('security reviewer'),
+    });
+    expect(onLogicFindings).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ category: 'vulnerability', rule: 'llm.security-agent' }),
+      ]),
+      expect.anything(),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Run agentic-quality check' }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByLabelText(/approve sending this redacted project instruction/i),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run agentic-quality check' }));
+
+    await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(2));
+    expect(runAgent.mock.calls[1]?.[0]).toMatchObject({
+      system: expect.stringContaining('agentic-quality'),
+    });
+    expect(await screen.findByText(/agent findings added/)).toBeTruthy();
+  });
+
+  it('does not send the agentic request after consent is revoked between requests', async () => {
+    const { onLogicFindings, runAgent, agentContextTransport } = specialistTransports();
+    renderScreen({ onLogicFindings, agentTransport: { dataSource: 'mock', runAgent }, agentContextTransport });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save for this project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build preview' }));
+    await waitFor(() => expect(screen.getByText(/return eval\(input\);/)).toBeTruthy());
+    await screen.findByLabelText(/approve sending this redacted project instruction/i);
+
+    // Security-only first run (instruction text not yet approved).
+    fireEvent.click(screen.getByRole('button', { name: 'Run specialist agents' }));
+    expect(await screen.findByText(/Agentic-quality check paused/)).toBeTruthy();
+    expect(runAgent).toHaveBeenCalledTimes(1);
+
+    // Revoke consent, then approve + try to resume: nothing further may send.
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke consent' }));
+    fireEvent.click(
+      screen.getByLabelText(/approve sending this redacted project instruction/i),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run agentic-quality check' }));
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(runAgent).toHaveBeenCalledTimes(1);
+  });
 });

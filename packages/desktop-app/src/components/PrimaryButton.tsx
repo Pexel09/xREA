@@ -4,24 +4,27 @@ export interface PrimaryButtonProps {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  /**
+   * Accessible name when the visible label is the Citadel copy
+   * (e.g. "Run Full Scan") but the established action name stays stable.
+   */
+  ariaLabel?: string;
 }
 
-/** The one filled control per screen: inverted white pill, black label. */
+/** The one filled control per screen: solid oxblood block, parchment label. */
 export function PrimaryButton({
   children,
   onClick,
   disabled = false,
+  ariaLabel,
 }: PrimaryButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-white px-4 text-sm font-medium whitespace-nowrap text-black transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-        disabled
-          ? 'cursor-not-allowed opacity-50'
-          : 'hover:bg-neutral-300'
-      }`}
+      aria-label={ariaLabel}
+      className="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-oxblood hover:bg-light-primary text-light-on-primary border border-light-primary transition-colors duration-state-change font-label text-label-md uppercase whitespace-nowrap shrink-0 disabled:opacity-50 disabled:pointer-events-none"
     >
       {children}
     </button>

@@ -4,14 +4,16 @@ export interface KpiItem {
   label: string;
   value: string;
   tone?: KpiTone;
+  unit?: string;
+  sub?: string;
 }
 
 const TONE_STYLES: Record<KpiTone, string> = {
-  ink: 'text-ink',
-  negative: 'text-negative',
-  warning: 'text-warning',
-  notice: 'text-notice',
-  positive: 'text-positive',
+  ink: 'text-light-on-surface',
+  negative: 'text-oxblood',
+  warning: 'text-oxblood',
+  notice: 'text-light-on-surface',
+  positive: 'text-light-secondary',
 };
 
 export interface KpiStripProps {
@@ -24,15 +26,32 @@ export interface KpiStripProps {
  */
 export function KpiStrip({ items }: KpiStripProps) {
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[20px] bg-line lg:grid-cols-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
       {items.map((item) => (
-        <div key={item.label} className="bg-panel px-5 py-4">
-          <p className="text-xs text-muted">{item.label}</p>
-          <p
-            className={`mt-1 text-2xl font-normal tabular-nums ${TONE_STYLES[item.tone ?? 'ink']}`}
-          >
-            {item.value}
+        <div
+          key={item.label}
+          className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-xs"
+        >
+          <p className="font-mono text-label-sm uppercase text-light-on-surface-variant">
+            {item.label}
           </p>
+          <div className="flex items-center gap-gutter-xs">
+            <span
+              className={`font-headline text-headline-lg tabular-nums ${TONE_STYLES[item.tone ?? 'ink']}`}
+            >
+              {item.value}
+            </span>
+            {item.unit !== undefined && (
+              <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                {item.unit}
+              </span>
+            )}
+          </div>
+          {item.sub !== undefined && (
+            <p className="font-body text-body-sm text-light-on-surface-variant">
+              {item.sub}
+            </p>
+          )}
         </div>
       ))}
     </div>

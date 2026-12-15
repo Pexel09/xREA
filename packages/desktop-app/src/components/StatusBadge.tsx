@@ -7,15 +7,18 @@ const LABELS: Record<ProtectionStatus, string> = {
 };
 
 const STYLES: Record<ProtectionStatus, string> = {
-  protected: 'bg-positivedim text-positive',
-  'at-risk': 'bg-warningdim text-warning',
-  'not-scanned': 'bg-raised text-muted',
+  protected:
+    'bg-light-secondary-container text-light-on-secondary-container border-light-secondary',
+  'at-risk':
+    'bg-light-error-container text-light-on-error-container border-light-error',
+  'not-scanned':
+    'bg-light-surface-container-highest text-light-on-surface-variant border-light-outline',
 };
 
 const DOT_STYLES: Record<ProtectionStatus, string> = {
-  protected: 'bg-positive',
-  'at-risk': 'bg-warning',
-  'not-scanned': 'bg-faint',
+  protected: 'bg-light-secondary',
+  'at-risk': 'bg-light-error',
+  'not-scanned': 'bg-light-outline',
 };
 
 export interface StatusBadgeProps {
@@ -26,10 +29,16 @@ export interface StatusBadgeProps {
 export function StatusBadge({ status }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap ${STYLES[status]}`}
+      role="status"
+      className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full border ${STYLES[status]}`}
     >
-      <span aria-hidden="true" className={`size-1.5 rounded-full ${DOT_STYLES[status]}`} />
-      {LABELS[status]}
+      <span
+        aria-hidden="true"
+        className={`w-1.5 h-1.5 rounded-full ${DOT_STYLES[status]}`}
+      />
+      <span className="font-mono text-label-sm uppercase">
+        {LABELS[status]}
+      </span>
     </span>
   );
 }

@@ -13,6 +13,14 @@ export const desktopSettingsSchema = z.object({
   defaultModelByProvider: z.record(z.string(), z.string()),
   protectionPreset: z.enum(['light', 'balanced', 'aggressive']),
   telemetryOptIn: z.boolean(),
+  // Watchtower & seal engine (defaults keep previously saved settings valid).
+  sealedOutputDirectory: z.string().default(''),
+  buildSeed: z.string().default(''),
+  preBuildWatchtowerHook: z.boolean().default(false),
+  strictTamperHalt: z.boolean().default(false),
+  // CI/CD gate.
+  ciFailThreshold: z.union([z.literal(25), z.literal(40), z.literal(70)]).default(40),
+  uploadSarifToGithub: z.boolean().default(false),
 });
 export type DesktopSettings = z.infer<typeof desktopSettingsSchema>;
 
@@ -21,6 +29,12 @@ export const DEFAULT_SETTINGS: DesktopSettings = {
   defaultModelByProvider: {},
   protectionPreset: 'balanced',
   telemetryOptIn: false,
+  sealedOutputDirectory: '',
+  buildSeed: '',
+  preBuildWatchtowerHook: false,
+  strictTamperHalt: false,
+  ciFailThreshold: 40,
+  uploadSarifToGithub: false,
 };
 
 const STORAGE_KEY = 'xrea.settings.v1';

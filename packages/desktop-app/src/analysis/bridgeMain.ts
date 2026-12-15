@@ -2,13 +2,16 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
   buildAnthropicRequest,
+  buildAnthropicRequestFor,
   buildOpenAiCompatibleRequest,
+  buildOpenAiCompatibleRequestFor,
   extractAnthropicText,
   extractOpenAiText,
   providerBaseUrl,
 } from '../llm/cloud.js';
 import {
   buildOllamaChatRequest,
+  buildOllamaChatRequestFor,
   parseLogicFindingsText,
   parseOllamaChatResponse,
 } from '../llm/ollama.js';
@@ -22,6 +25,17 @@ import {
 } from './protect.js';
 import { ScanInputError, scanProject } from './scan.js';
 import type { ScanProgressEvent } from './scan.js';
+import {
+  createFetchOsvTransport,
+  osvFindingsToItems,
+  parseExactDependencies,
+  runOsvPrePass,
+} from './osvDeps.js';
+import {
+  scanReportSchema,
+  sortItems,
+  summarizeItems,
+} from './reportModel.js';
 import type { ScanReport } from './reportModel.js';
 import { z } from 'zod';
 
@@ -112,13 +126,63 @@ function readLinesInsideRoot(root: string, file: string): string[] | null {
   }
 }
 
+function readJsonIfExists(path: string): unknown | null {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * OSV dependency pre-pass for a scan root: exact versions from
+ * package-lock.json / package.json pins against the public OSV API.
+ * Fails open — a warning is appended and the local report stands.
+ * Opt out with XREA_NO_OSV=1 (offline runs, mirrors with no egress).
+ */
+async function withOsvFindings(report: ScanReport, root: string): Promise<ScanReport> {
+  if (process.env.XREA_NO_OSV === '1') return report;
+  try {
+    const resolved = resolve(root);
+    const deps = parseExactDependencies(
+      readJsonIfExists(resolve(resolved, 'package.json')),
+      readJsonIfExists(resolve(resolved, 'package-lock.json')),
+    );
+    if (deps.length === 0) return report;
+    const { findings, warning } = await runOsvPrePass(
+      deps,
+      createFetchOsvTransport(),
+    );
+    const warnings = warning === null ? report.warnings : [...report.warnings, warning];
+    if (findings.length === 0) {
+      return warnings === report.warnings ? report : { ...report, warnings };
+    }
+    const items = sortItems([...report.items, ...osvFindingsToItems(findings)]);
+    return scanReportSchema.parse({
+      ...report,
+      items,
+      warnings,
+      summary: summarizeItems(items, report.summary.filesScanned),
+    });
+  } catch {
+    return {
+      ...report,
+      warnings: [
+        ...report.warnings,
+        'Dependency CVE check (OSV) did not complete. The rest of the scan is unaffected.',
+      ],
+    };
+  }
+}
+
 export async function runBridge(args: string[]): Promise<number> {
   const root = args[0] ?? '.';
 
   try {
-    const report = await scanProject(root, {
+    const scanned = await scanProject(root, {
       onProgress: (event) => writeLine({ type: 'progress', event }),
     });
+    const report = await withOsvFindings(scanned, root);
     writeLine({ type: 'result', report });
     return report.tools.every((tool) => tool.status === 'ok') ? 0 : 2;
   } catch (error) {
@@ -143,7 +207,14 @@ const previewRequestSchema = z.object({
       line: z.number().int().positive(),
       column: z.number().int().positive().nullable(),
       title: z.string(),
-      category: z.enum(['secret', 'vulnerability', 'logic']),
+      category: z.enum([
+        'secret',
+        'vulnerability',
+        'logic',
+        'dependency',
+        'architecture',
+        'invariant',
+      ]),
     }),
   ),
 });
@@ -201,21 +272,27 @@ const PROVIDER_LABELS: Record<LogicRequest['providerId'], string> = {
   openai: 'OpenAI',
 };
 
-async function fetchLogicContent(request: LogicRequest): Promise<LogicFetchOutcome> {
-  const { providerId, model, payload } = request;
+interface ProviderCallInput {
+  providerId: LogicRequest['providerId'];
+  model: string;
+  apiKey?: string;
+  makeBody: () => unknown;
+}
+
+/** One provider chat call shared by the logic pass and specialist agents. */
+async function callProvider(input: ProviderCallInput): Promise<LogicFetchOutcome> {
+  const { providerId, model } = input;
   const baseUrl = providerBaseUrl(providerId);
   const label = PROVIDER_LABELS[providerId];
 
   let url: string;
   let headers: Record<string, string>;
-  let body: unknown;
 
   if (providerId === 'ollama') {
     url = `${baseUrl}/api/chat`;
     headers = { 'content-type': 'application/json' };
-    body = buildOllamaChatRequest({ model, payload });
   } else if (providerId === 'anthropic') {
-    if (request.apiKey === undefined || request.apiKey.length === 0) {
+    if (input.apiKey === undefined || input.apiKey.length === 0) {
       return {
         ok: false,
         code: 'api_key_missing',
@@ -225,12 +302,11 @@ async function fetchLogicContent(request: LogicRequest): Promise<LogicFetchOutco
     url = `${baseUrl}/v1/messages`;
     headers = {
       'content-type': 'application/json',
-      'x-api-key': request.apiKey,
+      'x-api-key': input.apiKey,
       'anthropic-version': '2023-06-01',
     };
-    body = buildAnthropicRequest({ model, payload });
   } else {
-    if (request.apiKey === undefined || request.apiKey.length === 0) {
+    if (input.apiKey === undefined || input.apiKey.length === 0) {
       return {
         ok: false,
         code: 'api_key_missing',
@@ -240,10 +316,10 @@ async function fetchLogicContent(request: LogicRequest): Promise<LogicFetchOutco
     url = `${baseUrl}/chat/completions`;
     headers = {
       'content-type': 'application/json',
-      authorization: `Bearer ${request.apiKey}`,
+      authorization: `Bearer ${input.apiKey}`,
     };
-    body = buildOpenAiCompatibleRequest({ model, payload });
   }
+  const body = input.makeBody();
 
   let response: Response;
   try {
@@ -291,6 +367,90 @@ async function fetchLogicContent(request: LogicRequest): Promise<LogicFetchOutco
       message: 'The model response could not be read.',
     };
   }
+}
+
+function fetchLogicContent(request: LogicRequest): Promise<LogicFetchOutcome> {
+  const { providerId, model, payload } = request;
+  return callProvider({
+    providerId,
+    model,
+    apiKey: request.apiKey,
+    makeBody: () =>
+      providerId === 'ollama'
+        ? buildOllamaChatRequest({ model, payload })
+        : providerId === 'anthropic'
+          ? buildAnthropicRequest({ model, payload })
+          : buildOpenAiCompatibleRequest({ model, payload }),
+  });
+}
+
+const agentRequestSchema = z.object({
+  providerId: z.enum(['ollama', 'openrouter', 'anthropic', 'openai']).default('ollama'),
+  model: z.string().min(1).max(200),
+  apiKey: z.string().optional(),
+  system: z.string().min(1).max(8000),
+  userText: z.string().min(1).max(120000),
+});
+
+/**
+ * Agent mode: `xrea-bridge agent` reads `{ providerId, model, apiKey?,
+ * system, userText }` from stdin — caller-built prompts already gated by
+ * the UI's consent + preview flow — makes one provider call with exactly
+ * that text, and writes `{ type: 'agent-result', text }` or an error
+ * line. The raw text is returned unvalidated; callers parse/ground it.
+ */
+export async function runAgent(): Promise<number> {
+  let request: z.infer<typeof agentRequestSchema>;
+  try {
+    const text = readFileSync(0, 'utf8');
+    request = agentRequestSchema.parse(JSON.parse(text) as unknown);
+  } catch (error) {
+    writeDiagnostic('agent request', error);
+    return writeError('agent_request', 'The agent request could not be read.');
+  }
+
+  const { providerId, model, system, userText } = request;
+  const fetched = await callProvider({
+    providerId,
+    model,
+    apiKey: request.apiKey,
+    makeBody: () =>
+      providerId === 'ollama'
+        ? buildOllamaChatRequestFor({ model, system, userText })
+        : providerId === 'anthropic'
+          ? buildAnthropicRequestFor({ model, system, userText })
+          : buildOpenAiCompatibleRequestFor({ model, system, userText }),
+  });
+  if (!fetched.ok) {
+    return writeError(fetched.code, fetched.message);
+  }
+  process.stdout.write(`${JSON.stringify({ type: 'agent-result', text: fetched.content })}\n`);
+  return 0;
+}
+
+const AGENT_CONTEXT_MAX_CHARS = 32000;
+
+function readContextFile(root: string, name: string): string | null {
+  const lines = readLinesInsideRoot(root, name);
+  if (lines === null) return null;
+  return lines.join('\n').slice(0, AGENT_CONTEXT_MAX_CHARS);
+}
+
+/**
+ * Context mode: `xrea-bridge context <root>` writes the project's
+ * CLAUDE.md/AGENTS.md invariants (inside-root reads only, capped) as one
+ * JSON line. Read-only — there is no write path in this mode.
+ */
+export async function runContext(args: string[]): Promise<number> {
+  const root = args[0] ?? '.';
+  process.stdout.write(
+    `${JSON.stringify({
+      type: 'context',
+      claudeMd: readContextFile(root, 'CLAUDE.md'),
+      agentsMd: readContextFile(root, 'AGENTS.md'),
+    })}\n`,
+  );
+  return 0;
 }
 
 /**
@@ -449,9 +609,13 @@ if (isMain) {
       ? await runPreview(process.argv.slice(3))
       : process.argv[2] === 'logic'
         ? await runLogic()
-        : process.argv[2] === 'config-preview'
-          ? await runConfigPreview(process.argv.slice(3))
-          : process.argv[2] === 'protect'
-            ? await runProtectMode(process.argv.slice(3))
-            : await runBridge(process.argv.slice(2));
+        : process.argv[2] === 'agent'
+          ? await runAgent()
+          : process.argv[2] === 'context'
+            ? await runContext(process.argv.slice(3))
+            : process.argv[2] === 'config-preview'
+              ? await runConfigPreview(process.argv.slice(3))
+              : process.argv[2] === 'protect'
+                ? await runProtectMode(process.argv.slice(3))
+                : await runBridge(process.argv.slice(2));
 }

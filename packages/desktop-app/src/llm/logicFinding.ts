@@ -15,23 +15,32 @@ export const logicFindingSchema = z.object({
   column: z.number().int().positive().nullable(),
   severity: z.enum(['high', 'medium', 'low']),
   summary: z.string().min(1),
+  /** Piggybacked architecture anti-patterns from the logic pass. */
+  kind: z.enum(['architecture']).optional(),
+  /** Violated CLAUDE.md/AGENTS.md invariant (agentic-quality agent). */
+  invariant: z.string().min(1).optional(),
 });
 export type LogicFinding = z.infer<typeof logicFindingSchema>;
 
 export const logicFindingsSchema = z.array(logicFindingSchema);
 
 export function toLogicFindingView(finding: LogicFinding, model: string): FindingView {
+  const category = finding.kind === 'architecture' ? 'architecture' : 'logic';
   return {
-    id: `llm-${finding.file}-${finding.line}`,
-    category: 'logic',
+    id:
+      category === 'logic'
+        ? `llm-${finding.file}-${finding.line}`
+        : `llm-${category}-${finding.file}-${finding.line}`,
+    category,
     severity: finding.severity,
-    riskTier: riskTierOf({ category: 'logic', severity: finding.severity }),
+    riskTier: riskTierOf({ category, severity: finding.severity }),
     sourceLabel: `Ollama (${model})`,
-    rule: 'llm.logic-pass',
+    rule: category === 'logic' ? 'llm.logic-pass' : 'llm.architecture',
     title: finding.summary,
     explanation: finding.summary,
     file: finding.file,
     line: finding.line,
     column: finding.column,
+    invariant: finding.invariant,
   };
 }

@@ -9,16 +9,12 @@ export interface StaleBadgeProps {
  */
 export function StaleBadge({ onRescan }: StaleBadgeProps) {
   const className =
-    'inline-flex items-center gap-1.5 rounded-full bg-warningdim px-2.5 py-1 text-xs font-medium whitespace-nowrap text-warning';
+    'px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-highest text-oxblood border border-oxblood font-mono text-label-sm uppercase';
   if (onRescan === undefined) {
     return <span className={className}>Stale</span>;
   }
   return (
-    <button
-      type="button"
-      onClick={onRescan}
-      className={`${className} transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warning`}
-    >
+    <button type="button" onClick={onRescan} className={className}>
       Stale — rescan?
     </button>
   );

@@ -105,12 +105,12 @@ export function ProjectGroupHeader({
 
   return (
     <div
-      className={`group relative rounded-lg transition-colors ${
-        dropActive ? 'bg-raised ring-1 ring-positive' : ''
+      className={`group relative rounded-sm transition-colors duration-state-change ${
+        dropActive ? 'bg-light-surface-container-highest' : ''
       }`}
     >
       {editing ? (
-        <div className="px-1 py-0.5">
+        <div className="px-gutter-xs py-gutter-xs">
           <InlineNameInput
             initialValue={group.name}
             label={`Rename group ${group.name}`}
@@ -125,7 +125,7 @@ export function ProjectGroupHeader({
             onClick={onToggle}
             aria-label={`Toggle group ${group.name}`}
             aria-expanded={expanded}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium tracking-wide text-faint uppercase hover:bg-raised/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-white"
+            className="inline-flex items-center gap-gutter-xs font-body text-body-sm text-light-on-surface-variant hover:text-oxblood transition-colors duration-state-change flex-1 min-w-0 text-left"
           >
             <Icon
               name="chevronDown"
@@ -135,7 +135,7 @@ export function ProjectGroupHeader({
               }`}
             />
             <span className="truncate">{group.name}</span>
-            <span className="shrink-0 tabular-nums text-faint">
+            <span className="shrink-0 tabular-nums font-mono text-mono-sm text-light-on-surface-variant">
               {projectCount}
             </span>
           </button>
@@ -146,7 +146,7 @@ export function ProjectGroupHeader({
             aria-label={`Group actions for ${group.name}`}
             aria-expanded={menuOpen}
             data-project-menu-trigger
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-faint hover:bg-raised hover:text-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white md:opacity-0 md:group-hover:opacity-100 aria-expanded:opacity-100"
+            className="inline-flex size-6 shrink-0 items-center justify-center text-light-on-surface-variant hover:text-oxblood transition-colors duration-state-change md:opacity-0 md:group-hover:opacity-100 aria-expanded:opacity-100"
           >
             <Icon name="more" size={12} />
           </button>
@@ -168,14 +168,14 @@ export function ProjectGroupHeader({
               ? { top: menuPosition.top }
               : { bottom: menuPosition.bottom }),
           }}
-          className="z-50 w-44 overflow-y-auto overscroll-contain rounded-lg border border-line bg-panel p-1 shadow-2xl"
+          className="z-50 w-44 overflow-y-auto overscroll-contain bg-light-surface-container-lowest border border-light-outline rounded-sm p-gutter-xs min-w-[180px]"
         >
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
             onClick={onStartRename}
-            className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-muted hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-on-surface hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
           >
             Rename group
           </button>
@@ -184,7 +184,7 @@ export function ProjectGroupHeader({
             role="menuitem"
             tabIndex={-1}
             onClick={onDelete}
-            className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-negative hover:bg-raised focus-visible:outline-2 focus-visible:outline-white"
+            className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-error hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
           >
             Delete group
           </button>

@@ -34,6 +34,7 @@ const entry: RunHistoryEntry = {
   },
   providerId: null,
   modelId: null,
+  warnings: [],
 };
 
 describe('buildReportDocument', () => {

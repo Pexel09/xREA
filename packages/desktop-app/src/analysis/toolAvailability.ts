@@ -1,6 +1,7 @@
 import { runCommand } from './commandRunner.js';
 import type { CommandRunner } from './commandRunner.js';
 import { resolveToolCommand } from './toolPath.js';
+import type { LocalTool } from './toolPath.js';
 import type { AnalysisTool } from './result.js';
 
 export type ToolAvailabilityReason = 'ok' | 'not_found' | 'timeout' | 'error';
@@ -12,7 +13,8 @@ export interface ToolAvailability {
   reason: ToolAvailabilityReason;
 }
 
-export const TOOL_COMMANDS: Record<AnalysisTool, string> = {
+// Local-binary tools only; the OSV dependency check is an API call, not a binary.
+export const TOOL_COMMANDS: Record<LocalTool, string> = {
   gitleaks: 'gitleaks',
   semgrep: 'semgrep',
 };
@@ -22,7 +24,7 @@ const VERSION_TIMEOUT_MS = 10_000;
 
 export async function checkTool(
   runner: CommandRunner,
-  tool: AnalysisTool,
+  tool: LocalTool,
 ): Promise<ToolAvailability> {
   const result = await runner({
     command: resolveToolCommand(tool),

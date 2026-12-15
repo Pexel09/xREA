@@ -8,10 +8,12 @@ const LABELS: Record<RiskTier, string> = {
 };
 
 const STYLES: Record<RiskTier, string> = {
-  critical: 'bg-negativedim text-negative',
-  high: 'bg-warningdim text-warning',
-  medium: 'bg-noticedim text-notice',
-  low: 'bg-raised text-muted',
+  critical:
+    'bg-light-error-container text-light-on-error-container border-light-error',
+  high: 'bg-light-surface-container-highest text-oxblood border-oxblood',
+  medium:
+    'bg-light-surface-container-highest text-light-on-surface border-light-outline',
+  low: 'bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant',
 };
 
 export interface SeverityBadgeProps {
@@ -22,7 +24,7 @@ export interface SeverityBadgeProps {
 export function SeverityBadge({ tier }: SeverityBadgeProps) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap ${STYLES[tier]}`}
+      className={`px-gutter-sm py-gutter-xs rounded-sm border font-mono text-label-sm uppercase ${STYLES[tier]}`}
     >
       {LABELS[tier]}
     </span>

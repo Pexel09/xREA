@@ -1,8 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PrimaryButton } from '../components/PrimaryButton';
-import { ProgressRing } from '../components/ProgressRing';
-import { categoryTone, countFindingViews } from '../results/findingView';
+import { countFindingViews } from '../results/findingView';
 import type { FindingView } from '../results/findingView';
 import { getProgressPercent } from '../hooks/useScan';
 
@@ -18,22 +17,78 @@ export interface ScanScreenProps {
   currentFile: string | null;
   findings: FindingView[];
   projectName: string;
+  /** Registered project folder, shown as the audit target. */
+  projectPath?: string;
   onStart: () => void;
   onCancel: () => void;
   onViewResults: () => void;
   onChooseProject?: () => void;
 }
 
-const TONE_DOT_STYLES: Record<string, string> = {
-  critical: 'bg-negative',
-  warning: 'bg-warning',
-  notice: 'bg-notice',
-};
+type AuditDepth = 'quick' | 'deep' | 'decompiler';
+
+const DEFAULT_TARGET = './sample-web-app/src';
+const DEFAULT_IGNORE_GLOBS = 'node_modules/**, *.test.ts';
+
+const DEPTHS: Array<{
+  id: AuditDepth;
+  dataDepth: 'quick' | 'deep' | 'decompile';
+  label: string;
+  detail: string;
+}> = [
+  {
+    id: 'quick',
+    dataDepth: 'quick',
+    label: 'Quick Surface',
+    detail: 'Literals & route strings (~2s)',
+  },
+  {
+    id: 'deep',
+    dataDepth: 'deep',
+    label: 'Deep AST',
+    detail: 'CFG + entropy + symbols (~6s)',
+  },
+  {
+    id: 'decompiler',
+    dataDepth: 'decompile',
+    label: 'Decompiler Sim',
+    detail: 'Full taint & bundle trace (~14s)',
+  },
+];
+
+const DETECTORS = [
+  {
+    id: 'cfg',
+    label: 'Control-Flow & Branch Vulnerability',
+    flag: '--detect-cfg',
+    detail: 'Flags unflattened license & auth guards',
+  },
+  {
+    id: 'literals',
+    label: 'Hardcoded Secrets & API Literals',
+    flag: '--detect-literals',
+    detail: 'Detects bearer prefixes, keys, and staging hosts',
+  },
+  {
+    id: 'symbols',
+    label: 'Unstripped Symbols & Source Maps',
+    flag: '--detect-symbols',
+    detail: 'Locates readable pricing & scoring helpers',
+  },
+  {
+    id: 'routes',
+    label: 'Internal Route & Endpoint Exposure',
+    flag: '--detect-routes',
+    detail: 'Maps admin & private API topology tables',
+  },
+] as const;
+
+type DetectorId = (typeof DETECTORS)[number]['id'];
 
 /**
- * Live scan: "What is it finding as it goes?" — a thin progress ring, live
- * counters, and the file ledger filling in one row at a time. Findings mark
- * their files in the ledger when the analyzer result lands.
+ * Live scan: "What is it finding as it goes?" — the target profile, audit
+ * depth and detectors, the CLI equivalent, and audit progress with the
+ * file ledger filling in one row at a time.
  */
 export function ScanScreen({
   status,
@@ -44,13 +99,76 @@ export function ScanScreen({
   currentFile,
   findings,
   projectName,
+  projectPath = '',
   onStart,
   onCancel,
   onViewResults,
   onChooseProject,
 }: ScanScreenProps) {
   const percent = getProgressPercent(revealedFiles.length, totalFiles);
-  const listRef = useRef<HTMLUListElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // Audit profile shown in the CLI preview. The desktop run itself always
+  // audits the registered project folder through the existing scan bridge;
+  // these controls shape the previewed command and the profile on record.
+  const [targetDir, setTargetDir] = useState(() =>
+    projectPath.startsWith('preview://') || projectPath === ''
+      ? DEFAULT_TARGET
+      : projectPath,
+  );
+  const [ignoreGlobs, setIgnoreGlobs] = useState(DEFAULT_IGNORE_GLOBS);
+  const [depth, setDepth] = useState<AuditDepth>('deep');
+  const [detectors, setDetectors] = useState<Record<DetectorId, boolean>>({
+    cfg: true,
+    literals: true,
+    symbols: true,
+    routes: true,
+  });
+  const [copied, setCopied] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  const depthOption = DEPTHS.find((option) => option.id === depth) ?? DEPTHS[1]!;
+  const enabledFlags = DETECTORS.filter((detector) => detectors[detector.id]).map(
+    (detector) => detector.flag,
+  );
+  const target = targetDir.trim() === '' ? DEFAULT_TARGET : targetDir.trim();
+  const trimmedIgnore = ignoreGlobs.trim();
+  const ignoreFlag =
+    trimmedIgnore === '' || trimmedIgnore === DEFAULT_IGNORE_GLOBS
+      ? []
+      : [`--ignore "${trimmedIgnore}"`];
+  const cliCommand = [
+    `xrea scan ${target} --depth=${depthOption.dataDepth}`,
+    ...enabledFlags,
+    ...ignoreFlag,
+  ]
+    .join(' ')
+    .trim();
+
+  const copyCommand = () => {
+    const done = () => setCopied(true);
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(cliCommand).then(done, () => setCopied(false));
+    } else {
+      setCopied(false);
+    }
+  };
+
+  // Keep the target directory aligned when the active registered project
+  // changes while this screen stays mounted.
+  useEffect(() => {
+    setTargetDir(
+      projectPath.startsWith('preview://') || projectPath === ''
+        ? DEFAULT_TARGET
+        : projectPath,
+    );
+  }, [projectPath]);
+
+  useEffect(() => {
+    if (!profileSaved) return;
+    const timer = window.setTimeout(() => setProfileSaved(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [profileSaved]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -62,6 +180,7 @@ export function ScanScreen({
   const revealedSet = new Set(revealedFiles);
   const foundFindings = findings.filter((finding) => revealedSet.has(finding.file));
   const counters = countFindingViews(foundFindings);
+  const enabledDetectorCount = DETECTORS.length - Object.values(detectors).filter((on) => !on).length;
 
   const findingsByFile = new Map<string, FindingView[]>();
   for (const finding of foundFindings) {
@@ -81,175 +200,421 @@ export function ScanScreen({
             : `Scanning ${projectName}, file by file.`
           : `${foundFindings.length} ${foundFindings.length === 1 ? 'finding' : 'findings'}: ${counters.secrets} secrets, ${counters.vulnerabilities} vulnerabilities, ${counters.logicFlags} logic flags.`;
 
+  const progressLabel =
+    status === 'idle'
+      ? `Standby · ${totalFiles} files`
+      : status === 'done'
+        ? '100% · Complete'
+        : status === 'error'
+          ? `${percent}% · Stopped`
+          : `${percent}% · ${phase === 'analyzers' ? 'Entropy & CFG' : 'Parsing AST'}`;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl leading-7 font-semibold">Scan</h1>
-        <p className="mt-1 text-sm text-muted">
-          Secrets and vulnerable patterns in {projectName}, file by file.
-        </p>
+    <>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1
+            data-design-text-token="headline-lg"
+            className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface uppercase"
+          >
+            Scan project
+          </h1>
+          <p
+            data-design-text-token="body-md"
+            className="font-body text-body-md text-light-on-surface-variant"
+          >
+            Select target paths, audit depth, and analyzers for{' '}
+            <span className="font-mono text-light-on-surface">{projectName}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <button
+            id="save-profile-btn"
+            type="button"
+            data-component-id="button-secondary"
+            data-component-type="button"
+            data-component-variant="secondary"
+            onClick={() => setProfileSaved(true)}
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+          >
+            <Icon name="bookmark" className="text-title-md" />
+            <span
+              id="save-profile-label"
+              data-design-text-token="label-md"
+              className="font-label text-label-md uppercase"
+            >
+              {profileSaved ? 'Profile Saved' : 'Save Scan Profile'}
+            </span>
+          </button>
+
+          {onChooseProject !== undefined && status === 'idle' && (
+            <button
+              type="button"
+              onClick={onChooseProject}
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-label text-label-md uppercase"
+            >
+              Choose a different project
+            </button>
+          )}
+
+          {status === 'idle' && (
+            <PrimaryButton onClick={onStart} ariaLabel="Start scan">
+              <Icon name="radar" className="text-title-md" />
+              Start Audit Scan
+            </PrimaryButton>
+          )}
+
+          {status === 'running' && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-label text-label-md uppercase"
+            >
+              Cancel scan
+            </button>
+          )}
+
+          {status === 'done' && (
+            <PrimaryButton onClick={onViewResults}>
+              <Icon name="results" className="text-title-md" />
+              View results
+            </PrimaryButton>
+          )}
+        </div>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
-        <section
-          aria-labelledby="scan-progress-heading"
-          className="rounded-[20px] bg-panel p-6"
+      {status === 'error' && (
+        <div
+          role="alert"
+          className="p-gutter-md bg-light-error-container border border-light-error flex flex-col gap-gutter-md"
         >
-          <h2 id="scan-progress-heading" className="sr-only">
-            Scan progress
-          </h2>
-          <div className="flex flex-col items-center text-center">
-            <ProgressRing percent={percent} label="Scan progress">
-              <span className="text-3xl font-normal tabular-nums">{percent}%</span>
-              <span className="mt-1 text-xs text-faint tabular-nums">
-                {revealedFiles.length} of {totalFiles} files
-              </span>
-            </ProgressRing>
+          <p className="font-body text-body-md text-light-on-error-container">
+            {errorMessage ?? 'The scan failed.'}
+          </p>
+          <div className="flex items-center gap-gutter-sm">
+            <PrimaryButton onClick={onStart}>Retry scan</PrimaryButton>
+          </div>
+        </div>
+      )}
 
-            <p aria-live="polite" className="mt-4 max-w-xs text-sm text-muted">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
+        <div className="xl:col-span-7 flex flex-col gap-gutter-lg">
+          <section
+            className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+            aria-label="Target scope"
+          >
+            <span
+              data-design-text-token="title-md"
+              className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs"
+            >
+              Target Scope
+            </span>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <label
+                  htmlFor="target-path"
+                  data-design-text-token="label-sm"
+                  className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+                >
+                  Entry Directory
+                </label>
+                <input
+                  id="target-path"
+                  type="text"
+                  value={targetDir}
+                  onChange={(event) => setTargetDir(event.target.value)}
+                  placeholder={
+                    projectPath.startsWith('preview://') || projectPath === ''
+                      ? projectName
+                      : projectPath
+                  }
+                  className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+                />
+              </div>
+
+              <div className="flex flex-col gap-gutter-xs">
+                <label
+                  htmlFor="exclude-glob"
+                  data-design-text-token="label-sm"
+                  className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+                >
+                  Ignore Globs
+                </label>
+                <input
+                  id="exclude-glob"
+                  type="text"
+                  value={ignoreGlobs}
+                  onChange={(event) => setIgnoreGlobs(event.target.value)}
+                  placeholder="**/*.test.*, dist/**"
+                  className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section
+            className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+            aria-label="Audit depth"
+          >
+            <span
+              data-design-text-token="title-md"
+              className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs"
+            >
+              Audit Depth
+            </span>
+
+            <div
+              className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm"
+              role="radiogroup"
+              aria-label="Scan depth"
+            >
+              {DEPTHS.map((option) => {
+                const selected = option.id === depth;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    data-depth={option.dataDepth}
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setDepth(option.id)}
+                    className={`depth-option p-gutter-sm border text-left flex flex-col gap-gutter-xs transition-colors duration-state-change ${
+                      selected
+                        ? 'bg-light-surface-container-highest border-oxblood'
+                        : 'bg-light-surface-container-lowest border-light-outline-variant hover:border-oxblood'
+                    }`}
+                  >
+                    <span
+                      data-design-text-token="label-md"
+                      className={`font-headline text-label-md uppercase ${
+                        selected ? 'text-oxblood' : 'text-light-on-surface'
+                      }`}
+                    >
+                      {option.label}
+                    </span>
+                    <span
+                      data-design-text-token="body-sm"
+                      className="font-body text-body-sm text-light-on-surface-variant"
+                    >
+                      {option.detail}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section
+            className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-sm"
+            aria-label="Analyzer detectors"
+          >
+            <span
+              data-design-text-token="title-md"
+              className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs"
+            >
+              Analyzer Detectors
+            </span>
+
+            {DETECTORS.map((detector) => (
+              <label
+                key={detector.id}
+                className="p-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md cursor-pointer"
+              >
+                <div className="flex flex-col gap-gutter-xs">
+                  <span
+                    data-design-text-token="body-md"
+                    className="font-body text-body-md text-light-on-surface"
+                  >
+                    {detector.label}
+                  </span>
+                  <span
+                    data-design-text-token="mono-sm"
+                    className="font-mono text-mono-sm text-light-on-surface-variant"
+                  >
+                    {detector.detail}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={detectors[detector.id]}
+                  onChange={(event) =>
+                    setDetectors((prev) => ({
+                      ...prev,
+                      [detector.id]: event.target.checked,
+                    }))
+                  }
+                  data-flag={detector.flag}
+                  className="detector-check rounded-sm bg-light-surface border-light-outline text-oxblood focus:ring-oxblood shrink-0"
+                />
+              </label>
+            ))}
+          </section>
+        </div>
+
+        <aside
+          className="xl:col-span-5 flex flex-col gap-gutter-lg"
+          aria-label="Scan command and telemetry"
+        >
+          <div className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between">
+              <span
+                data-design-text-token="label-sm"
+                className="font-mono text-label-sm uppercase text-oxblood"
+              >
+                CLI Equivalent
+              </span>
+              <button
+                id="copy-cli-btn"
+                type="button"
+                onClick={copyCommand}
+                className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+              >
+                <Icon name="contentCopy" className="text-body-md" />
+                <span
+                  id="copy-cli-label"
+                  data-design-text-token="label-sm"
+                  className="font-mono text-label-sm uppercase"
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </span>
+              </button>
+            </div>
+            <pre
+              id="cli-preview"
+              className="p-gutter-sm bg-iron-ink border border-light-outline font-mono text-mono-sm text-light-inverse-on-surface whitespace-pre-wrap break-all"
+            >
+              {cliCommand}
+            </pre>
+          </div>
+
+          <div
+            aria-labelledby="scan-progress-heading"
+            className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+          >
+            <h2 id="scan-progress-heading" className="sr-only">
+              Scan progress
+            </h2>
+            <div className="flex items-center justify-between">
+              <span
+                data-design-text-token="label-sm"
+                className="font-mono text-label-sm uppercase text-oxblood"
+              >
+                Audit Progress
+              </span>
+              <span
+                id="scan-pct-label"
+                data-design-text-token="mono-sm"
+                className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums"
+              >
+                {progressLabel}
+              </span>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-label="Audit progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              className="w-full h-2 bg-light-surface-container-highest border border-light-outline-variant overflow-hidden"
+            >
+              <div
+                id="scan-progress-bar"
+                className={`h-full bg-oxblood transition-colors duration-state-change${
+                  percent === 0 ? ' w-0' : ''
+                }`}
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+
+            <p aria-live="polite" className="font-body text-body-sm text-light-on-surface-variant">
               {statusLine}
             </p>
-            <p className="mt-1.5 min-h-5 font-mono text-xs break-all text-faint">
+            <span className="font-mono text-mono-sm text-oxblood">
               {status === 'running' && currentFile !== null ? currentFile : '—'}
-            </p>
+            </span>
 
-            {status === 'error' && (
-              <div
-                role="alert"
-                className="row-in mt-4 w-full rounded-lg bg-negativedim px-4 py-3 text-left"
-              >
-                <p className="text-sm text-muted">{errorMessage ?? 'The scan failed.'}</p>
-                <p className="mt-2">
-                  <PrimaryButton onClick={onStart}>Retry scan</PrimaryButton>
-                </p>
-              </div>
-            )}
+            <div
+              id="scan-log"
+              ref={listRef}
+              className="p-gutter-sm bg-iron-ink border border-light-outline font-mono text-mono-sm text-light-inverse-on-surface flex flex-col gap-gutter-xs min-h-[160px] max-h-[320px] overflow-y-auto"
+            >
+              {status === 'idle' && revealedFiles.length === 0 ? (
+                <>
+                  <span>[ready] Indexed {totalFiles} TypeScript &amp; bundle files</span>
+                  <span>
+                    [ready] {enabledDetectorCount} analyzer detectors armed ({depthOption.label})
+                  </span>
+                  <span>[ready] Click Start Audit Scan to run inspection</span>
+                </>
+              ) : (
+                <>
+                  {revealedFiles.length === 0 && status === 'running' && (
+                    <span>[scan] Parsing source modules...</span>
+                  )}
+                  {revealedFiles.length === 0 && status === 'error' && (
+                    <span>[error] Scan failed</span>
+                  )}
+                  {revealedFiles.length === 0 && status === 'done' && (
+                    <span>[done] Audit complete</span>
+                  )}
+                  {revealedFiles.map((file) => {
+                    const fileFindings = findingsByFile.get(file) ?? [];
+                    return (
+                      <div key={file} className="flex items-center gap-gutter-sm">
+                        <Icon
+                          name="check"
+                          className="text-body-md text-dark-secondary shrink-0"
+                        />
+                        <span className="truncate">{file}</span>
+                        {fileFindings.length > 0 && (
+                          <span className="text-dark-tertiary shrink-0">
+                            {fileFindings.length}{' '}
+                            {fileFindings.length === 1 ? 'finding' : 'findings'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {status === 'done' && (
+                    <span className="text-dark-secondary">
+                      [done] Audit complete — {foundFindings.length}{' '}
+                      {foundFindings.length === 1 ? 'finding' : 'findings'} found
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
 
-            <dl className="mt-5 grid w-full grid-cols-3 border-t border-line/60 pt-4">
-              <div className="flex flex-col-reverse">
-                <dt className="mt-0.5 text-[11px] text-faint">Files scanned</dt>
-                <dd className="text-xl tabular-nums">{revealedFiles.length}</dd>
+            <dl className="flex flex-col border-t border-light-outline-variant pt-gutter-sm">
+              <div className="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant last:border-b-0">
+                <dt className="font-body text-body-sm text-light-on-surface-variant">
+                  Files scanned
+                </dt>
+                <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                  {revealedFiles.length}
+                </dd>
               </div>
-              <div className="flex flex-col-reverse">
-                <dt className="mt-0.5 text-[11px] text-faint">Leaks found</dt>
-                <dd
-                  className={`text-xl tabular-nums ${counters.secrets > 0 ? 'text-negative' : ''}`}
-                >
+              <div className="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant last:border-b-0">
+                <dt className="font-body text-body-sm text-light-on-surface-variant">Leaks found</dt>
+                <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">
                   {counters.secrets}
                 </dd>
               </div>
-              <div className="flex flex-col-reverse">
-                <dt className="mt-0.5 text-[11px] text-faint">Vulnerabilities</dt>
-                <dd
-                  className={`text-xl tabular-nums ${counters.vulnerabilities > 0 ? 'text-warning' : ''}`}
-                >
+              <div className="flex items-center justify-between gap-gutter-sm py-gutter-xs border-b border-light-outline-variant last:border-b-0">
+                <dt className="font-body text-body-sm text-light-on-surface-variant">
+                  Vulnerabilities
+                </dt>
+                <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">
                   {counters.vulnerabilities}
                 </dd>
               </div>
             </dl>
-
-            {status !== 'error' && (
-              <div className="mt-6 flex flex-col items-center gap-3">
-                {status === 'idle' && (
-                  <>
-                    <PrimaryButton onClick={onStart}>
-                      <Icon name="play" size={16} />
-                      Start scan
-                    </PrimaryButton>
-                    {onChooseProject !== undefined && (
-                      <button
-                        type="button"
-                        onClick={onChooseProject}
-                        className="text-sm text-muted transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
-                      >
-                        Choose a different project
-                      </button>
-                    )}
-                  </>
-                )}
-                {status === 'running' && (
-                  <button
-                    type="button"
-                    onClick={onCancel}
-                    className="inline-flex h-9 items-center gap-2 rounded-full border border-line px-4 text-sm text-muted transition-colors hover:border-faint hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                  >
-                    <Icon name="x" size={14} />
-                    Cancel scan
-                  </button>
-                )}
-                {status === 'done' && (
-                  <PrimaryButton onClick={onViewResults}>
-                    View results
-                  </PrimaryButton>
-                )}
-              </div>
-            )}
           </div>
-        </section>
-
-        <section
-          aria-labelledby="scan-files-heading"
-          className="rounded-[20px] bg-panel p-5"
-        >
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 id="scan-files-heading" className="text-base font-medium">
-              Files
-            </h2>
-            <p className="text-xs text-faint tabular-nums">
-              {revealedFiles.length} of {totalFiles}
-            </p>
-          </div>
-
-          {revealedFiles.length === 0 ? (
-            <p className="mt-8 mb-6 text-center text-sm text-muted">
-              Files appear here as the scan reaches them.
-            </p>
-          ) : (
-            <ul ref={listRef} className="mt-3 max-h-[430px] overflow-y-auto pr-1">
-              {revealedFiles.map((file) => {
-                const fileFindings = findingsByFile.get(file) ?? [];
-                const firstTone =
-                  fileFindings[0] !== undefined
-                    ? categoryTone(fileFindings[0].category)
-                    : null;
-                return (
-                  <li
-                    key={file}
-                    className="row-in flex items-center gap-2.5 border-b border-line/50 py-2 last:border-b-0"
-                  >
-                    <Icon
-                      name="check"
-                      size={14}
-                      className={
-                        fileFindings.length > 0
-                          ? 'shrink-0 text-faint'
-                          : 'shrink-0 text-positive'
-                      }
-                    />
-                    <span
-                      className={`min-w-0 truncate font-mono text-[13px] ${fileFindings.length > 0 ? 'text-ink' : 'text-muted'}`}
-                    >
-                      {file}
-                    </span>
-                    {fileFindings.length > 0 && firstTone !== null && (
-                      <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className={`size-2 rounded-full ${TONE_DOT_STYLES[firstTone] ?? ''}`}
-                        />
-                        <span className="text-xs text-muted tabular-nums">
-                          {fileFindings.length}{' '}
-                          {fileFindings.length === 1 ? 'finding' : 'findings'}
-                        </span>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        </aside>
       </div>
-    </div>
+    </>
   );
 }

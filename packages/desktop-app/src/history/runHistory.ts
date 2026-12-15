@@ -26,7 +26,14 @@ export const runHistoryEntrySchema = z.object({
   findings: z.array(
     z.object({
       id: z.string().min(1),
-      category: z.enum(['secret', 'vulnerability', 'logic']),
+      category: z.enum([
+        'secret',
+        'vulnerability',
+        'logic',
+        'dependency',
+        'architecture',
+        'invariant',
+      ]),
       severity: z.enum(['critical', 'high', 'medium', 'low', 'info']),
       // Optional so entries written before the four-tier model still load.
       riskTier: z.enum(['critical', 'high', 'medium', 'low']).optional(),
@@ -37,6 +44,8 @@ export const runHistoryEntrySchema = z.object({
       file: z.string().min(1),
       line: z.number().int().positive(),
       column: z.number().int().positive().nullable(),
+      advisoryUrl: z.string().optional(),
+      invariant: z.string().optional(),
     }),
   ),
   protection: z
@@ -50,6 +59,9 @@ export const runHistoryEntrySchema = z.object({
     .nullable(),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
+  // Scanner caveats carried over from the scan report (e.g. an OSV
+  // incomplete-check warning), defaulted so older entries still load.
+  warnings: z.array(z.string()).default([]),
 });
 export type RunHistoryEntry = z.infer<typeof runHistoryEntrySchema>;
 

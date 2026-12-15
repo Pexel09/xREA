@@ -62,6 +62,22 @@ function mockLines(
 
 /** Illustrative file contents for the browser-preview diff (Phase 5). */
 export const MOCK_SNIPPETS: Record<string, string[]> = {
+  // Dependency (OSV) findings point at line 1 of the lockfile/manifest.
+  'package-lock.json': [
+    '{',
+    '  "name": "sample-web-app",',
+    '  "lockfileVersion": 3,',
+    '  "packages": {',
+    '    "node_modules/widget": { "version": "1.0.0" }',
+    '  }',
+    '}',
+  ],
+  'package.json': [
+    '{',
+    '  "name": "sample-web-app",',
+    '  "dependencies": { "widget": "1.0.0" }',
+    '}',
+  ],
   'src/config.ts': mockLines(8, { 6: "  apiKey: 'mock-key-not-real'," }),
   'src/features/reporting/export.ts': mockLines(45, {
     42: '  return eval(input);',

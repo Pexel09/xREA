@@ -7,10 +7,17 @@ import {
 import type { RiskBand } from '../projects/projectRegistry';
 
 const BAND_TEXT: Record<RiskBand, string> = {
-  low: 'text-positive',
-  moderate: 'text-notice',
-  high: 'text-warning',
-  critical: 'text-negative',
+  low: 'text-light-secondary',
+  moderate: 'text-light-on-surface',
+  high: 'text-oxblood',
+  critical: 'text-light-error',
+};
+
+const BAND_LABEL_TEXT: Record<RiskBand, string> = {
+  low: 'text-light-secondary',
+  moderate: 'text-light-on-surface-variant',
+  high: 'text-light-error',
+  critical: 'text-light-error',
 };
 
 export interface RiskScoreCardProps {
@@ -39,7 +46,9 @@ export function RiskScoreCard({
   lastProtectDelta = null,
 }: RiskScoreCardProps) {
   const band = score === null ? null : riskBand(score);
-  const tone = band === null ? 'text-faint' : BAND_TEXT[band];
+  const tone = band === null ? 'text-light-on-surface-variant' : BAND_TEXT[band];
+  const labelTone =
+    band === null ? 'text-light-on-surface-variant' : BAND_LABEL_TEXT[band];
   const delta =
     score !== null && trend.length > 1
       ? score - (trend[trend.length - 2] ?? score)
@@ -48,34 +57,36 @@ export function RiskScoreCard({
   return (
     <section
       aria-labelledby="clone-risk-heading"
-      className="rounded-[20px] bg-panel p-5"
+      className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-gutter-md">
         <div className="min-w-0">
           <h2
             id="clone-risk-heading"
-            className="text-xs font-medium tracking-wider text-faint uppercase"
+            className="font-headline text-title-md text-light-on-surface uppercase"
           >
             Clone risk
           </h2>
-          <p className="mt-2 flex items-baseline gap-2">
+          <p className="mt-2 flex items-baseline gap-gutter-sm">
             <span
-              className={`text-5xl leading-none font-semibold tabular-nums ${tone}`}
+              className={`font-headline text-headline-lg tabular-nums ${tone}`}
             >
               {score === null ? '—' : score}
             </span>
-            <span className="text-sm text-faint">/ 100</span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+              / 100
+            </span>
           </p>
-          <p className={`mt-2 text-sm font-medium ${tone}`}>
+          <p className={`mt-2 font-body text-body-sm ${labelTone}`}>
             {band === null ? 'No score yet' : RISK_BAND_LABELS[band]}
             {delta !== null && delta !== 0 && (
-              <span className="ml-2 font-normal text-faint">
+              <span className="ml-2 font-body text-body-sm text-light-on-surface-variant">
                 {delta < 0 ? `${Math.abs(delta)} lower` : `${delta} higher`} than
                 previous score
               </span>
             )}
           </p>
-          <p className="mt-1 text-xs text-faint">
+          <p className="mt-1 font-body text-body-sm text-light-on-surface-variant">
             Lower is safer. Computed from open findings, unprotected sensitive
             files, and the runtime shield.
           </p>
@@ -87,7 +98,7 @@ export function RiskScoreCard({
             className={tone}
             label="Clone-risk trend"
           />
-          <p className="mt-1 text-xs text-faint tabular-nums">
+          <p className="mt-1 font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
             {trend.length === 0
               ? 'No scores yet'
               : trend.length === 1
@@ -97,18 +108,21 @@ export function RiskScoreCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/60 pt-3 text-xs text-faint">
+      <div className="flex flex-wrap items-center gap-gutter-md border-t border-light-outline-variant pt-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
         <span>
           Last scan{' '}
-          <span className="text-muted">{lastScanLabel ?? 'never'}</span>
+          <span className="text-light-on-surface">
+            {lastScanLabel ?? 'never'}
+          </span>
         </span>
         <span>
-          Protection <span className="text-muted">{protectionLabel}</span>
+          Protection{' '}
+          <span className="text-light-on-surface">{protectionLabel}</span>
         </span>
         {lastProtectDelta !== null && (
           <span>
             Last protection{' '}
-            <span className="text-muted tabular-nums">
+            <span className="text-light-on-surface tabular-nums">
               {lastProtectDelta.before} → {lastProtectDelta.after}
             </span>
           </span>

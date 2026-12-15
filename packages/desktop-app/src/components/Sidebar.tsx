@@ -1,4 +1,4 @@
-import { Icon } from './Icon';
+import { BrandMark } from './BrandMark';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarNavItem } from './SidebarNavItem';
 import type {
@@ -19,8 +19,6 @@ export type ScreenName =
 export interface SidebarProps {
   screen: ScreenName;
   projectName: string;
-  findingsCount: number;
-  footerNote: string;
   projects: readonly ProjectRecord[];
   groups: readonly ProjectGroupRecord[];
   activeProjectId: number | null;
@@ -40,15 +38,12 @@ export interface SidebarProps {
 }
 
 /**
- * Ruled T-frame sidebar on the shared ground: product mark, the full
- * project registry (every added project, switchable), screen destinations,
- * then the data-source note. Folds to a horizontal bar on narrow windows.
+ * Parchment & Oxblood Citadel shell sidebar: brand shield, full project
+ * registry, workspace navigation, and engine/watchtower footer.
  */
 export function Sidebar({
   screen,
   projectName,
-  findingsCount,
-  footerNote,
   projects,
   groups,
   activeProjectId,
@@ -67,85 +62,113 @@ export function Sidebar({
   onToggleGroup,
 }: SidebarProps) {
   return (
-    <aside className="flex shrink-0 flex-col bg-ground md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-line">
-      <div className="flex items-center gap-2.5 px-4 pt-4 pb-2 md:pt-5">
-        <Icon name="mark" size={24} />
-        <div className="min-w-0">
-          <p className="text-[15px] leading-5 font-semibold">xREA</p>
-          <p className="truncate text-xs text-faint">{projectName}</p>
-        </div>
-      </div>
+    <aside className="w-full lg:w-64 shrink-0 bg-light-surface-container/95 border-b lg:border-b-0 lg:border-r border-light-outline flex flex-col justify-between">
+      <div className="flex flex-col">
+        <a
+          href="#overview"
+          onClick={(event) => {
+            event.preventDefault();
+            onNavigate('overview');
+          }}
+          title="Back to xREA Citadel Landing Page"
+          className="px-gutter-md py-gutter-md border-b border-light-outline flex items-center gap-gutter-sm hover:bg-light-surface-container-high transition-colors duration-state-change"
+        >
+          <BrandMark size={32} className="shrink-0" />
+          <div className="flex flex-col">
+            <span className="font-headline text-title-lg leading-none text-light-on-surface tracking-wider">
+              xREA
+            </span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant">
+              {projectName}
+            </span>
+          </div>
+        </a>
 
-      <ProjectSwitcher
-        projects={projects}
-        groups={groups}
-        activeProjectId={activeProjectId}
-        staleProjectIds={staleProjectIds}
-        canAdd={canAddProject}
-        onSelect={onSelectProject}
-        onAdd={onAddProject}
-        onRemove={onRemoveProject}
-        onRename={onRenameProject}
-        onReveal={onRevealProject}
-        onArrange={onArrangeProjects}
-        onCreateGroup={onCreateGroup}
-        onRenameGroup={onRenameGroup}
-        onDeleteGroup={onDeleteGroup}
-        onToggleGroup={onToggleGroup}
-      />
+        <ProjectSwitcher
+          projects={projects}
+          groups={groups}
+          activeProjectId={activeProjectId}
+          staleProjectIds={staleProjectIds}
+          canAdd={canAddProject}
+          onSelect={onSelectProject}
+          onAdd={onAddProject}
+          onRemove={onRemoveProject}
+          onRename={onRenameProject}
+          onReveal={onRevealProject}
+          onArrange={onArrangeProjects}
+          onCreateGroup={onCreateGroup}
+          onRenameGroup={onRenameGroup}
+          onDeleteGroup={onDeleteGroup}
+          onToggleGroup={onToggleGroup}
+        />
 
-      <nav aria-label="Screens" className="px-3 pb-3 md:flex-1 md:overflow-y-auto md:pb-4">
-        <p className="hidden px-3 pt-2 pb-1.5 text-xs text-faint md:block">Scan</p>
-        <div className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+        <nav
+          aria-label="Workspace navigation"
+          className="p-gutter-md flex flex-col gap-gutter-xs"
+        >
+          <span className="font-label text-label-sm uppercase text-oxblood pb-gutter-xs">
+            Scan
+          </span>
           <SidebarNavItem
-            icon="overview"
+            icon="dashboard"
             label="Overview"
+            href="#overview"
             active={screen === 'overview'}
             onSelect={() => onNavigate('overview')}
           />
           <SidebarNavItem
-            icon="scan"
+            icon="radar"
             label="Scan project"
+            href="#scan"
             active={screen === 'scan'}
             onSelect={() => onNavigate('scan')}
           />
           <SidebarNavItem
-            icon="results"
+            icon="formatList"
             label="Results"
+            href="#results"
             active={screen === 'results'}
-            badgeCount={findingsCount}
             onSelect={() => onNavigate('results')}
           />
           <SidebarNavItem
-            icon="eye"
+            icon="visibility"
             label="Logic review"
+            href="#logic"
             active={screen === 'logic'}
             onSelect={() => onNavigate('logic')}
           />
           <SidebarNavItem
-            icon="shieldCheck"
+            icon="shield"
             label="Protect"
+            href="#protect"
             active={screen === 'protect'}
             onSelect={() => onNavigate('protect')}
           />
           <SidebarNavItem
-            icon="chart"
+            icon="barChart"
             label="Reports"
+            href="#reports"
             active={screen === 'reports'}
             onSelect={() => onNavigate('reports')}
           />
           <SidebarNavItem
-            icon="gear"
+            icon="settings"
             label="Settings"
+            href="#settings"
             active={screen === 'settings'}
             onSelect={() => onNavigate('settings')}
           />
-        </div>
-      </nav>
+        </nav>
+      </div>
 
-      <p className="hidden border-t border-line px-4 py-3 text-xs text-faint md:block">
-        {footerNote}
-      </p>
+      <div className="p-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+        <span className="font-mono text-mono-sm text-light-on-surface-variant">
+          Engine v2.4.1
+        </span>
+        <span className="font-mono text-label-sm uppercase text-light-secondary">
+          Watchtower Ready
+        </span>
+      </div>
     </aside>
   );
 }

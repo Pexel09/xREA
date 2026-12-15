@@ -6,7 +6,9 @@ import { hasTauriInternals } from './appVersion';
  * API key storage. Desktop: Windows Credential Manager via the Rust
  * `keyring` commands — keys never touch the frontend beyond the moment
  * the user types them, and never land in config or local storage.
- * Browser preview: an in-memory map for this session only, labelled mock.
+ * Browser preview: a localStorage-backed store under the xrea.api-key.
+ * prefix so keys survive reloads there too (preview only, not the OS
+ * keychain), falling back to an in-memory map when storage is unavailable.
  */
 
 export interface KeyStoreTransport {
@@ -34,6 +36,48 @@ export function createMockKeyStore(): KeyStoreTransport {
   };
 }
 
+const KEY_STORAGE_PREFIX = 'xrea.api-key.';
+
+/**
+ * Browser-preview key store. Persists per-provider keys in localStorage so
+ * saving a key survives a reload in the vite preview. Only used outside
+ * Tauri; the packaged desktop app uses the Credential Manager bridge.
+ */
+export function createPreviewKeyStore(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+): KeyStoreTransport {
+  if (storage === null) return createMockKeyStore();
+  const readKey = (providerId: string): string | null => {
+    try {
+      return storage.getItem(KEY_STORAGE_PREFIX + providerId);
+    } catch {
+      return null;
+    }
+  };
+  return {
+    dataSource: 'mock',
+    async hasApiKey(providerId) {
+      return readKey(providerId) !== null;
+    },
+    async setApiKey(providerId, value) {
+      try {
+        storage.setItem(KEY_STORAGE_PREFIX + providerId, value);
+      } catch {
+        throw new Error(
+          'Browser storage is unavailable; the key was not saved.',
+        );
+      }
+    },
+    async deleteApiKey(providerId) {
+      try {
+        storage.removeItem(KEY_STORAGE_PREFIX + providerId);
+      } catch {
+        // Removal failure is harmless here; nothing else to do.
+      }
+    },
+  };
+}
+
 export function createTauriKeyStore(
   invokeFn: InvokeFn = (cmd, args) => tauriInvoke(cmd, args),
 ): KeyStoreTransport {
@@ -55,5 +99,10 @@ export function createTauriKeyStore(
 export function createKeyStore(): KeyStoreTransport {
   const inTauri =
     typeof window !== 'undefined' && hasTauriInternals(window);
-  return inTauri ? createTauriKeyStore() : createMockKeyStore();
+  if (inTauri) return createTauriKeyStore();
+  try {
+    return createPreviewKeyStore(window.localStorage);
+  } catch {
+    return createMockKeyStore();
+  }
 }

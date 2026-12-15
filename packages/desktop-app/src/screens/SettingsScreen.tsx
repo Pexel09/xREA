@@ -4,12 +4,66 @@ import { PrimaryButton } from '../components/PrimaryButton';
 import type { KeyStoreTransport } from '../bridge/keyStore';
 import { LLM_PROVIDERS, getProvider } from '../llm/providers';
 import type { LlmProviderId } from '../llm/providers';
+import { DEFAULT_SETTINGS } from '../settings/settingsStore';
 import type { DesktopSettings } from '../settings/settingsStore';
 
 export interface SettingsScreenProps {
   settings: DesktopSettings;
   keyStore: KeyStoreTransport;
   onSettingsChange: (patch: Partial<DesktopSettings>) => void;
+  /** Active project name shown in the stitch subtitle and danger zone. */
+  projectName?: string;
+  /** Purge cached scan snapshots/history. Falls back to local storage keys. */
+  onPurgeScanCache?: () => void;
+}
+
+function SettingsSwitch({
+  label,
+  description,
+  checked,
+  onToggle,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className="p-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-between gap-gutter-md cursor-pointer text-left w-full hover:border-oxblood transition-colors duration-state-change"
+    >
+      <span className="flex flex-col gap-gutter-xs">
+        <span className="font-body text-body-md text-light-on-surface">{label}</span>
+        <span className="font-mono text-mono-sm text-light-on-surface-variant">
+          {description}
+        </span>
+      </span>
+      <span
+        className={`w-5 h-5 rounded-sm border flex items-center justify-center shrink-0 ${
+          checked
+            ? 'bg-oxblood border-oxblood text-light-on-primary'
+            : 'bg-light-surface-container-lowest border-light-outline text-transparent'
+        }`}
+      >
+        <Icon name="check" className="text-body-md" />
+      </span>
+    </button>
+  );
+}
+
+function regenerateSeed(): string {
+  try {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+  }
 }
 
 const CLOUD_PROVIDERS = LLM_PROVIDERS.filter((provider) => provider.kind === 'cloud');
@@ -33,20 +87,31 @@ const PRESETS = [
 ];
 
 /**
- * Settings: LLM defaults, API keys (Windows Credential Manager on desktop,
- * session-only memory in browser preview — never plaintext config),
- * protection defaults, and the telemetry opt-in (off; nothing is collected
- * by this build).
+ * Settings: stitch Settings layout (header with Restore Defaults / Save
+ * Configuration, Watchtower & Seal Engine, CI/CD & GitHub Integration,
+ * Danger Zone) wired to real settings plus LLM defaults, protection presets,
+ * API keys (Windows Credential Manager on desktop, session-only memory in
+ * browser preview — never plaintext config), and the telemetry opt-in.
  */
 export function SettingsScreen({
   settings,
   keyStore,
   onSettingsChange,
+  projectName = 'sample-web-app',
+  onPurgeScanCache,
 }: SettingsScreenProps) {
+  const [cachePurged, setCachePurged] = useState(false);
+  const [saveConfirmed, setSaveConfirmed] = useState(false);
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({});
   // null = unknown (not checked yet, or the check failed).
   const [keyStatus, setKeyStatus] = useState<Record<string, boolean | null>>({});
   const [keyError, setKeyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!saveConfirmed) return;
+    const timeout = window.setTimeout(() => setSaveConfirmed(false), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [saveConfirmed]);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,26 +173,202 @@ export function SettingsScreen({
     }
   };
 
+  const purgeScanCache = () => {
+    if (onPurgeScanCache !== undefined) {
+      onPurgeScanCache();
+    } else {
+      try {
+        window.localStorage.removeItem('xrea.run-history.v1');
+      } catch {
+        // Storage unavailable in this preview; the note below still applies
+        // to the in-session history handled by the parent when wired.
+      }
+    }
+    setCachePurged(true);
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl leading-7 font-semibold">Settings</h1>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-          Defaults for logic review and protection, plus where API keys live
-          (never in config files).
-        </p>
+    <>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface uppercase">
+            Settings
+          </h1>
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            Engine preferences, Watchtower hooks, and CI gates for{' '}
+            <span className="font-mono text-light-on-surface">{projectName}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <button
+            type="button"
+            onClick={() => onSettingsChange({ ...DEFAULT_SETTINGS })}
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm border border-light-outline bg-light-surface-container-lowest/90 text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+          >
+            <Icon name="restartAlt" className="text-title-md" />
+            <span className="font-label text-label-md uppercase">Restore Defaults</span>
+          </button>
+
+          <PrimaryButton
+            onClick={() => {
+              onSettingsChange({});
+              setSaveConfirmed(true);
+            }}
+          >
+            <Icon name="save" className="text-title-md" />
+            {saveConfirmed ? 'Configuration Saved' : 'Save Configuration'}
+          </PrimaryButton>
+        </div>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <section
-            aria-labelledby="settings-llm-heading"
-            className="rounded-[20px] bg-panel p-5"
-          >
-            <h2 id="settings-llm-heading" className="text-base font-medium">
-              LLM defaults
-            </h2>
-            <label htmlFor="settings-provider" className="mt-4 block text-sm font-medium">
+      <section
+        aria-label="Watchtower and seal engine"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          Watchtower &amp; Seal Engine
+        </span>
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Saved preferences only in this build: these values are stored but not
+          yet wired to the protection build, a Git hook, or the runtime, so
+          changing them does not change build output or behaviour.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <label
+              htmlFor="settings-output-dir"
+              className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+            >
+              Sealed Output Directory
+            </label>
+            <input
+              id="settings-output-dir"
+              type="text"
+              value={settings.sealedOutputDirectory}
+              onChange={(event) =>
+                onSettingsChange({ sealedOutputDirectory: event.target.value })
+              }
+              placeholder="./dist-sealed"
+              className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+            />
+          </div>
+
+          <div className="flex flex-col gap-gutter-xs">
+            <label
+              htmlFor="settings-build-seed"
+              className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+            >
+              Deterministic Build Seed
+            </label>
+            <div className="flex items-center gap-gutter-xs">
+              <input
+                id="settings-build-seed"
+                type="text"
+                value={settings.buildSeed}
+                onChange={(event) =>
+                  onSettingsChange({ buildSeed: event.target.value })
+                }
+                placeholder="Leave empty for a per-build seed"
+                className="flex-1 px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-oxblood focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+              />
+              <button
+                type="button"
+                onClick={() => onSettingsChange({ buildSeed: regenerateSeed() })}
+                className="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest font-mono text-label-sm uppercase text-light-on-surface hover:border-oxblood transition-colors duration-state-change"
+              >
+                Regenerate
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-gutter-sm pt-gutter-xs">
+          <SettingsSwitch
+            label="Pre-build Watchtower Git Hook"
+            description="Run xrea scan automatically before git push"
+            checked={settings.preBuildWatchtowerHook}
+            onToggle={() =>
+              onSettingsChange({
+                preBuildWatchtowerHook: !settings.preBuildWatchtowerHook,
+              })
+            }
+          />
+          <SettingsSwitch
+            label="Strict Tamper Halt"
+            description="Abort runtime execution if sealed AST checksum mismatches"
+            checked={settings.strictTamperHalt}
+            onToggle={() =>
+              onSettingsChange({ strictTamperHalt: !settings.strictTamperHalt })
+            }
+          />
+        </div>
+      </section>
+
+      <section
+        aria-label="CI and GitHub integration"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          CI/CD &amp; GitHub Integration
+        </span>
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Saved preferences only in this build: the threshold does not fail any
+          pipeline and SARIF is not uploaded anywhere, so these controls do not
+          currently affect CI behaviour.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-end">
+          <div className="flex flex-col gap-gutter-xs">
+            <label
+              htmlFor="settings-ci-threshold"
+              className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+            >
+              Fail Pipeline Threshold
+            </label>
+            <select
+              id="settings-ci-threshold"
+              value={settings.ciFailThreshold}
+              onChange={(event) =>
+                onSettingsChange({
+                  ciFailThreshold: Number(event.target.value) as DesktopSettings['ciFailThreshold'],
+                })
+              }
+              className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
+            >
+              <option value={25}>Exposure Score ≥ 25 (Strict)</option>
+              <option value={40}>Exposure Score ≥ 40 (Balanced)</option>
+              <option value={70}>Exposure Score ≥ 70 (Advisory)</option>
+            </select>
+          </div>
+
+          <SettingsSwitch
+            label="Upload SARIF 2.1 to GitHub Security"
+            description="Publish SARIF 2.1 results to GitHub code scanning"
+            checked={settings.uploadSarifToGithub}
+            onToggle={() =>
+              onSettingsChange({
+                uploadSarifToGithub: !settings.uploadSarifToGithub,
+              })
+            }
+          />
+        </div>
+      </section>
+
+      <section
+        aria-label="LLM defaults"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          LLM defaults
+        </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <label
+              htmlFor="settings-provider"
+              className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+            >
               Default provider
             </label>
             <select
@@ -138,7 +379,7 @@ export function SettingsScreen({
                   defaultProviderId: event.target.value as LlmProviderId,
                 })
               }
-              className="mt-2 h-10 w-full rounded-lg border border-line bg-raised px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-white"
+              className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
             >
               {LLM_PROVIDERS.map((provider) => (
                 <option key={provider.id} value={provider.id}>
@@ -146,8 +387,12 @@ export function SettingsScreen({
                 </option>
               ))}
             </select>
-
-            <label htmlFor="settings-model" className="mt-5 block text-sm font-medium">
+          </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <label
+              htmlFor="settings-model"
+              className="font-mono text-label-sm uppercase text-light-on-surface-variant"
+            >
               Default model ({selectedProvider.name})
             </label>
             <input
@@ -163,142 +408,118 @@ export function SettingsScreen({
                 })
               }
               placeholder={selectedProvider.modelPlaceholder}
-              className="mt-2 h-10 w-full rounded-lg border border-line bg-raised px-3 text-sm text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-white"
+              className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
             />
-            <p className="mt-2 text-xs leading-5 text-faint">
+            <p className="font-body text-body-sm text-light-on-surface-variant">
               Used as the starting point on the Logic review screen. Per-project
               consent still applies there before anything is sent.
             </p>
-          </section>
+          </div>
+        </div>
+      </section>
 
-          <section
-            aria-labelledby="settings-protection-heading"
-            className="rounded-[20px] bg-panel p-5"
-          >
-            <h2 id="settings-protection-heading" className="text-base font-medium">
-              Protection defaults
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Preset for new targets the Protect screen proposes.
-            </p>
-            <div
-              role="radiogroup"
-              aria-label="Protection preset"
-              className="mt-4 space-y-2.5"
-            >
-              {PRESETS.map((preset) => {
-                const selected = settings.protectionPreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => onSettingsChange({ protectionPreset: preset.id })}
-                    className={`w-full rounded-[14px] p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-white ${
-                      selected
-                        ? 'bg-raised ring-1 ring-white/50'
-                        : 'bg-ground ring-1 ring-line hover:ring-faint'
-                    }`}
-                  >
-                    <span className="text-sm font-medium">{preset.label}</span>
-                    <span className="mt-0.5 block text-xs leading-5 text-faint">
-                      {preset.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <section
-            aria-labelledby="settings-telemetry-heading"
-            className="rounded-[20px] bg-panel p-5"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 id="settings-telemetry-heading" className="text-base font-medium">
-                  Telemetry
-                </h2>
-                <p className="mt-1 max-w-md text-sm leading-6 text-muted">
-                  Off by default. This build collects no telemetry; the toggle
-                  is reserved for a future opt-in service and sends nothing.
-                </p>
-              </div>
+      <section
+        aria-label="Protection defaults"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          Protection defaults
+        </span>
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Preset for new targets the Protect screen proposes.
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Protection preset"
+          className="flex flex-col gap-gutter-sm"
+        >
+          {PRESETS.map((preset) => {
+            const selected = settings.protectionPreset === preset.id;
+            return (
               <button
+                key={preset.id}
                 type="button"
-                role="switch"
-                aria-checked={settings.telemetryOptIn}
-                aria-label="Telemetry opt-in"
-                onClick={() =>
-                  onSettingsChange({ telemetryOptIn: !settings.telemetryOptIn })
-                }
-                className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  settings.telemetryOptIn ? 'bg-white' : 'bg-raised ring-1 ring-line'
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onSettingsChange({ protectionPreset: preset.id })}
+                className={`p-gutter-sm bg-light-surface-container-lowest border text-left flex flex-col gap-gutter-xs transition-colors duration-state-change ${
+                  selected
+                    ? 'bg-light-surface-container-highest border-oxblood'
+                    : 'border-light-outline-variant hover:border-oxblood'
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 size-5 rounded-full transition-all ${
-                    settings.telemetryOptIn
-                      ? 'left-[22px] bg-black'
-                      : 'left-0.5 bg-faint'
+                  className={`font-headline text-label-md uppercase ${
+                    selected ? 'text-oxblood' : 'text-light-on-surface'
                   }`}
-                />
+                >
+                  {preset.label}
+                </span>
+                <span className="font-body text-body-sm text-light-on-surface-variant">
+                  {preset.description}
+                </span>
               </button>
-            </div>
-          </section>
+            );
+          })}
         </div>
+      </section>
 
-        <section
-          aria-labelledby="settings-keys-heading"
-          className="rounded-[20px] bg-panel p-5"
-        >
-          <h2 id="settings-keys-heading" className="text-base font-medium">
-            API keys
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-muted">
-            {keyStore.dataSource === 'bridge'
-              ? 'Stored in Windows Credential Manager. Keys never appear in config files or reports.'
-              : 'Browser preview only: keys are kept in memory for this session and lost on reload. The desktop app stores them in Windows Credential Manager.'}
+      <section
+        aria-label="API keys"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          API keys
+        </span>
+        <p className="font-body text-body-md text-light-on-surface-variant">
+          {keyStore.dataSource === 'bridge'
+            ? 'Stored in Windows Credential Manager. Keys never appear in config files or reports.'
+            : 'Browser preview: keys are stored in this browser local storage and survive reloads, not the OS keychain. The packaged desktop app stores them in Windows Credential Manager.'}
+        </p>
+
+        {keyError !== null && (
+          <p
+            role="alert"
+            className="p-gutter-sm bg-light-error-container border border-light-error font-body text-body-sm text-light-on-error-container"
+          >
+            {keyError}
           </p>
+        )}
 
-          {keyError !== null && (
-            <p
-              role="alert"
-              className="mt-3 rounded-lg bg-negativedim px-4 py-3 text-sm text-negative"
-            >
-              {keyError}
-            </p>
-          )}
-
-          <div className="mt-4 space-y-5">
-            {CLOUD_PROVIDERS.map((provider) => {
-              const configured = keyStatus[provider.id] === true;
-              const statusLabel =
-                keyStatus[provider.id] === true
-                  ? 'Configured'
-                  : keyStatus[provider.id] === false
-                    ? 'Not set'
-                    : 'Unknown';
-              const inputId = `api-key-${provider.id}`;
-              return (
-                <div key={provider.id}>
-                  <div className="flex items-center gap-2.5">
-                    <p className="text-sm font-medium">{provider.name}</p>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium ${
-                        configured
-                          ? 'bg-positivedim text-positive'
-                          : 'bg-raised text-muted'
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <label htmlFor={inputId} className="sr-only">
-                    {provider.name} API key
-                  </label>
-                  <div className="mt-2 flex gap-2">
+        <div className="flex flex-col">
+          {CLOUD_PROVIDERS.map((provider) => {
+            const configured = keyStatus[provider.id] === true;
+            const statusLabel =
+              keyStatus[provider.id] === true
+                ? 'Configured'
+                : keyStatus[provider.id] === false
+                  ? 'Not set'
+                  : 'Unknown';
+            const inputId = `api-key-${provider.id}`;
+            return (
+              <div
+                key={provider.id}
+                className="flex flex-col gap-gutter-sm py-gutter-sm border-b border-light-outline-variant last:border-b-0"
+              >
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-headline text-title-md text-light-on-surface">
+                    {provider.name}
+                  </span>
+                  <span
+                    className={`font-mono text-label-sm uppercase px-gutter-sm py-gutter-xs rounded-sm border ${
+                      configured
+                        ? 'bg-light-secondary-container text-light-on-secondary-container border-light-secondary'
+                        : 'bg-light-surface-container-highest text-light-on-surface-variant border-light-outline'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                </div>
+                <label htmlFor={inputId} className="sr-only">
+                  {provider.name} API key
+                </label>
+                <div className="flex items-center gap-gutter-sm">
+                  <div className="flex-1">
                     <input
                       id={inputId}
                       type="password"
@@ -311,36 +532,108 @@ export function SettingsScreen({
                         }))
                       }
                       placeholder={configured ? '••••••••••' : 'Paste API key'}
-                      className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-raised px-3 font-mono text-sm text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-white"
+                      className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline font-mono text-mono-sm text-light-on-surface focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
                     />
-                    <PrimaryButton onClick={() => void saveKey(provider.id)}>
-                      Save key
-                    </PrimaryButton>
-                    {configured && (
-                      <button
-                        type="button"
-                        onClick={() => void removeKey(provider.id)}
-                        className="inline-flex h-10 shrink-0 items-center rounded-full border border-line px-4 text-sm text-muted transition-colors hover:border-faint hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                      >
-                        Remove
-                      </button>
-                    )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void saveKey(provider.id)}
+                    className="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest font-mono text-label-sm uppercase text-light-on-surface hover:border-oxblood transition-colors duration-state-change shrink-0"
+                  >
+                    Save key
+                  </button>
+                  {configured && (
+                    <button
+                      type="button"
+                      onClick={() => void removeKey(provider.id)}
+                      className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm border border-light-outline bg-light-surface-container-lowest text-light-on-surface hover:border-oxblood transition-colors duration-state-change font-mono text-label-sm uppercase"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
+        </div>
 
-          <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-faint">
-            <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
-            <span>
-              Keys unlock cloud logic passes only after per-project consent on
-              the Logic review screen. Removing a key here takes effect
-              immediately.
-            </span>
+        <p className="flex items-start gap-gutter-sm font-body text-body-sm text-light-on-surface-variant">
+          <Icon name="lock" size={14} className="shrink-0" />
+          <span>
+            Keys unlock cloud logic passes only after per-project consent on
+            the Logic review screen. Removing a key here takes effect
+            immediately.
+          </span>
+        </p>
+      </section>
+
+      <section
+        aria-label="Telemetry"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-outline flex flex-col gap-gutter-md"
+      >
+        <span className="font-headline text-title-md text-light-on-surface uppercase border-b border-light-outline-variant pb-gutter-xs">
+          Telemetry
+        </span>
+        <div className="flex items-center justify-between gap-gutter-md">
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Off by default. This build collects no telemetry; the toggle
+            is reserved for a future opt-in service and sends nothing.
           </p>
-        </section>
-      </div>
-    </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.telemetryOptIn}
+            aria-label="Telemetry opt-in"
+            onClick={() =>
+              onSettingsChange({ telemetryOptIn: !settings.telemetryOptIn })
+            }
+            className="p-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center shrink-0 cursor-pointer hover:border-oxblood transition-colors duration-state-change"
+          >
+            <span
+              className={`w-5 h-5 rounded-sm border flex items-center justify-center shrink-0 ${
+                settings.telemetryOptIn
+                  ? 'bg-oxblood border-oxblood text-light-on-primary'
+                  : 'bg-light-surface-container-lowest border-light-outline text-transparent'
+              }`}
+            >
+              <Icon name="check" className="text-body-md" />
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section
+        aria-label="Danger zone"
+        className="p-gutter-md bg-light-surface-container-low/95 border border-light-error flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md"
+      >
+        <div className="flex flex-col gap-gutter-xs">
+          <span className="font-headline text-title-md text-light-error uppercase">
+            Danger Zone
+          </span>
+          <p className="font-body text-body-sm text-light-on-surface-variant">
+            Purge cached AST snapshots and local run history for{' '}
+            <span className="font-mono text-light-on-surface">{projectName}</span>.
+            Projects, settings, and API keys are not touched.
+          </p>
+          {cachePurged && (
+            <span
+              role="status"
+              className="font-mono text-mono-sm text-light-secondary"
+            >
+              Scan cache purged.
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
+          <button
+            type="button"
+            onClick={purgeScanCache}
+            className="px-gutter-md py-gutter-xs rounded-sm border border-light-error bg-light-error-container text-light-on-error-container font-label text-label-sm uppercase hover:bg-oxblood hover:text-light-on-primary transition-colors duration-state-change"
+          >
+            Purge Scan Cache
+          </button>
+        </div>
+      </section>
+    </>
   );
 }

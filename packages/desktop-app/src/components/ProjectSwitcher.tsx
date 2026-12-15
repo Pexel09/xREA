@@ -259,11 +259,11 @@ export function ProjectSwitcher({
   };
 
   return (
-    <section aria-labelledby="projects-heading" className="px-3 pb-2">
-      <div className="flex items-center justify-between px-3 pt-3 pb-1.5">
-        <h2 id="projects-heading" className="text-xs text-faint">
+    <div className="p-gutter-md border-b border-light-outline-variant flex flex-col gap-gutter-sm">
+      <div className="flex items-center justify-between">
+        <span className="font-label text-label-sm uppercase text-oxblood">
           Projects
-        </h2>
+        </span>
         <button
           type="button"
           onClick={onAdd}
@@ -275,45 +275,48 @@ export function ProjectSwitcher({
               : 'Adding projects is available in the desktop app'
           }
           data-project-menu-trigger
-          className="inline-flex size-6 items-center justify-center rounded-full text-faint transition-colors hover:bg-raised hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"
+          className="w-6 h-6 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change disabled:opacity-40"
         >
-          <Icon name="plus" size={14} />
+          <Icon name="plus" className="text-title-md" />
         </button>
       </div>
 
-      <div className="px-1 pb-2">
+      <div className="relative">
         <input
-          type="search"
+          id="project-filter"
+          type="text"
           aria-label="Filter projects"
           placeholder="Filter projects or groups"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="w-full rounded-lg border border-line bg-ground px-2.5 py-1.5 text-sm text-ink placeholder:text-faint focus:border-faint focus:outline-none"
+          className="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-oxblood focus:outline-none focus-visible:ring-2 focus-visible:ring-oxblood"
         />
       </div>
 
       {projects.length === 0 && groups.length === 0 ? (
-        <p className="px-3 py-2 text-xs leading-5 text-muted">
+        <p className="font-body text-body-sm text-light-on-surface-variant px-gutter-sm py-gutter-xs">
           No projects yet. Add a folder to start.
         </p>
       ) : tree.ungrouped.length === 0 && tree.groups.length === 0 ? (
-        <p className="px-3 py-2 text-xs leading-5 text-muted">
+        <p className="font-body text-body-sm text-light-on-surface-variant px-gutter-sm py-gutter-xs">
           No projects match “{query.trim()}”.
         </p>
       ) : (
         <div className="md:max-h-72 md:overflow-y-auto">
           <div
             data-ungrouped-drop
-            className={`rounded-lg ${
-              dropTarget?.kind === 'ungrouped' ? 'ring-1 ring-positive' : ''
+            className={`rounded-sm ${
+              dropTarget?.kind === 'ungrouped'
+                ? 'bg-light-surface-container-highest'
+                : ''
             }`}
           >
             {tree.groups.length > 0 && (
-              <p className="px-3 pt-1 pb-0.5 text-[11px] tracking-wide text-faint uppercase">
+              <p className="font-mono text-label-sm uppercase text-light-on-surface-variant px-gutter-sm pt-gutter-sm">
                 Ungrouped
               </p>
             )}
-            <ul className="space-y-0.5">
+            <ul className="flex flex-col gap-gutter-xs">
               {tree.ungrouped.map((project) => (
                 <ProjectRow
                   key={project.id}
@@ -388,7 +391,7 @@ export function ProjectSwitcher({
               <div
                 key={section.group.id}
                 data-group-drop-id={section.group.id}
-                className="mt-2"
+                className="mt-gutter-sm"
               >
                 <ProjectGroupHeader
                   group={section.group}
@@ -435,7 +438,7 @@ export function ProjectSwitcher({
                   }}
                 />
                 {expanded && (
-                  <ul className="space-y-0.5 pl-2">
+                  <ul className="flex flex-col gap-gutter-xs pl-gutter-sm">
                     {section.projects.map((project) => (
                       <ProjectRow
                         key={project.id}
@@ -504,7 +507,7 @@ export function ProjectSwitcher({
                       />
                     ))}
                     {section.projects.length === 0 && (
-                      <li className="px-3 py-1 text-xs text-faint">
+                      <li className="font-body text-body-sm text-light-on-surface-variant px-gutter-sm py-gutter-xs">
                         Drop a project here.
                       </li>
                     )}
@@ -517,7 +520,7 @@ export function ProjectSwitcher({
       )}
 
       {editing?.kind === 'new-group' ? (
-        <div className="mt-2 px-1">
+        <div className="mt-gutter-xs">
           <InlineNameInput
             initialValue=""
             label="New group name"
@@ -533,11 +536,13 @@ export function ProjectSwitcher({
         <button
           type="button"
           onClick={() => setEditing({ kind: 'new-group' })}
-          className="mt-2 w-full rounded-lg px-3 py-1.5 text-left text-xs text-faint hover:bg-raised/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-white"
+          aria-label="+ New group"
+          className="mt-gutter-xs inline-flex items-center gap-gutter-xs text-light-on-surface-variant hover:text-oxblood transition-colors duration-state-change"
         >
-          + New group
+          <Icon name="plus" className="text-body-md" />
+          <span className="font-body text-body-sm">New group</span>
         </button>
       )}
-    </section>
+    </div>
   );
 }

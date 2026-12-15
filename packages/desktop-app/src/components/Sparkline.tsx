@@ -49,14 +49,14 @@ export function Sparkline({
       {points.length > 1 && (
         <polyline
           points={polyline}
-          stroke="currentColor"
+          stroke="#5A1E1B"
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       )}
       {last !== undefined && (
-        <circle cx={last.x} cy={last.y} r="2.4" fill="currentColor" />
+        <circle cx={last.x} cy={last.y} r="2.4" fill="#5A1E1B" />
       )}
     </svg>
   );

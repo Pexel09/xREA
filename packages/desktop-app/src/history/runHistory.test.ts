@@ -22,6 +22,7 @@ function entry(id: string): RunHistoryEntry {
     protection: null,
     providerId: null,
     modelId: null,
+    warnings: [],
   };
 }
 

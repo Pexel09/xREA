@@ -15,17 +15,30 @@ export interface OpenAiCompatibleRequest {
   messages: Array<{ role: string; content: string }>;
 }
 
-export function buildOpenAiCompatibleRequest(input: {
+/** Generic chat request for agent/fix-prompt calls with caller-owned prompts. */
+export function buildOpenAiCompatibleRequestFor(input: {
   model: string;
-  payload: PreviewPayload;
+  system: string;
+  userText: string;
 }): OpenAiCompatibleRequest {
   return {
     model: input.model,
     messages: [
-      { role: 'system', content: LOGIC_SYSTEM_PROMPT },
-      { role: 'user', content: renderPreviewText(input.payload) },
+      { role: 'system', content: input.system },
+      { role: 'user', content: input.userText },
     ],
   };
+}
+
+export function buildOpenAiCompatibleRequest(input: {
+  model: string;
+  payload: PreviewPayload;
+}): OpenAiCompatibleRequest {
+  return buildOpenAiCompatibleRequestFor({
+    model: input.model,
+    system: LOGIC_SYSTEM_PROMPT,
+    userText: renderPreviewText(input.payload),
+  });
 }
 
 const openAiResponseSchema = z.object({
@@ -52,16 +65,29 @@ export interface AnthropicRequest {
   messages: Array<{ role: string; content: string }>;
 }
 
-export function buildAnthropicRequest(input: {
+/** Generic Anthropic request for agent/fix-prompt calls with caller-owned prompts. */
+export function buildAnthropicRequestFor(input: {
   model: string;
-  payload: PreviewPayload;
+  system: string;
+  userText: string;
 }): AnthropicRequest {
   return {
     model: input.model,
     max_tokens: 4096,
-    system: LOGIC_SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: renderPreviewText(input.payload) }],
+    system: input.system,
+    messages: [{ role: 'user', content: input.userText }],
   };
+}
+
+export function buildAnthropicRequest(input: {
+  model: string;
+  payload: PreviewPayload;
+}): AnthropicRequest {
+  return buildAnthropicRequestFor({
+    model: input.model,
+    system: LOGIC_SYSTEM_PROMPT,
+    userText: renderPreviewText(input.payload),
+  });
 }
 
 const anthropicResponseSchema = z.object({

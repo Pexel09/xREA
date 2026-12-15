@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import type { AnalysisTool } from './reportModel.js';
+/** Local-binary analyzer tools. The OSV dependency check is an API call, not a binary. */
+export type LocalTool = 'gitleaks' | 'semgrep';
 
 /**
  * Locates an external analyzer binary. Resolution order:
@@ -33,7 +34,7 @@ function defaultDeps(): ToolPathDeps {
 }
 
 export function resolveToolCommand(
-  tool: AnalysisTool,
+  tool: LocalTool,
   overrides: Partial<ToolPathDeps> = {},
 ): string {
   const deps: ToolPathDeps = { ...defaultDeps(), ...overrides };

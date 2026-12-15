@@ -1,26 +1,15 @@
-import { riskBand } from '../projects/projectRegistry';
-import type { RiskBand } from '../projects/projectRegistry';
-
-const BAND_TEXT: Record<RiskBand, string> = {
-  low: 'text-positive',
-  moderate: 'text-notice',
-  high: 'text-warning',
-  critical: 'text-negative',
-};
-
 export interface RiskDeltaHeadlineProps {
   before: number;
   after: number;
 }
 
 /**
- * The payoff moment after a Protect pass: the exact score change, with the
- * new score carrying the band colour. Rendered as a block so it can sit at
- * the top of the protection outcome.
+ * The payoff moment after a Protect pass: the exact score change on the
+ * dark plate. Rendered as a block so it can sit at the top of the
+ * protection outcome.
  */
 export function RiskDeltaHeadline({ before, after }: RiskDeltaHeadlineProps) {
   const dropped = before - after;
-  const tone = BAND_TEXT[riskBand(after)];
   const sentence =
     dropped > 0
       ? `${dropped} points lower after this protection pass.`
@@ -30,23 +19,30 @@ export function RiskDeltaHeadline({ before, after }: RiskDeltaHeadlineProps) {
 
   return (
     <div
-      className="rounded-xl bg-ground px-5 py-4"
+      className="bg-dark-surface border border-light-outline p-gutter-md flex flex-col gap-gutter-xs"
       role="group"
       aria-label={`Clone risk before ${before}, after ${after}`}
     >
-      <p className="text-xs font-medium tracking-wider text-faint uppercase">
+      <p className="font-mono text-label-sm uppercase text-dark-tertiary">
         Clone risk
       </p>
-      <p className="mt-2 flex flex-wrap items-baseline gap-3 tabular-nums">
-        <span className="text-3xl font-medium text-muted">{before}</span>
-        <span aria-hidden="true" className="text-2xl text-faint">
+      <p className="flex flex-wrap items-baseline gap-gutter-sm">
+        <span className="font-headline text-headline-lg text-dark-on-surface tabular-nums">
+          {before}
+        </span>
+        <span
+          aria-hidden="true"
+          className="font-headline text-title-md text-dark-tertiary"
+        >
           →
         </span>
-        <span className={`text-5xl leading-none font-semibold ${tone}`}>
+        <span className="font-headline text-headline-lg text-dark-on-surface tabular-nums">
           {after}
         </span>
       </p>
-      <p className="mt-2 text-sm text-muted">{sentence}</p>
+      <p className="font-body text-body-sm text-dark-on-surface-variant">
+        {sentence}
+      </p>
     </div>
   );
 }

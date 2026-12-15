@@ -12,10 +12,10 @@ import type {
 } from '../projects/projectRegistry';
 
 const BAND_DOT = {
-  low: 'bg-positive',
-  moderate: 'bg-notice',
-  high: 'bg-warning',
-  critical: 'bg-negative',
+  low: 'bg-light-secondary',
+  moderate: 'bg-light-tertiary',
+  high: 'bg-oxblood',
+  critical: 'bg-light-error',
 } as const;
 
 function statusLabel(project: ProjectRecord, stale: boolean): string {
@@ -78,11 +78,11 @@ export function ProjectRow({
 }: ProjectRowProps) {
   const missing = project.pathStatus === 'missing';
   const dot = missing
-    ? 'bg-negative'
+    ? 'bg-light-error'
     : stale
-      ? 'bg-warning'
+      ? 'bg-light-tertiary'
       : project.lastRiskScore === null
-        ? 'bg-faint'
+        ? 'bg-light-outline'
         : BAND_DOT[riskBand(project.lastRiskScore)];
 
   // Fixed coordinates keep the menu visible even when the sidebar tree is
@@ -159,14 +159,14 @@ export function ProjectRow({
       {dropPosition !== null && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-positive ${
+          className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-oxblood ${
             dropPosition === 'before' ? 'top-0' : 'bottom-0'
           }`}
         />
       )}
 
       {editing ? (
-        <div className="px-1 py-0.5">
+        <div className="px-gutter-xs py-gutter-xs">
           <InlineNameInput
             initialValue={project.displayName}
             label={`Rename ${project.displayName}`}
@@ -181,26 +181,30 @@ export function ProjectRow({
             onClick={onSelect}
             aria-current={active ? 'true' : undefined}
             title={project.path}
-            className={`flex w-full min-w-44 items-center gap-2 rounded-lg py-2 pr-14 pl-3 text-left text-sm transition-colors md:min-w-0 ${
+            className={`project-item w-full px-gutter-sm py-gutter-xs rounded-sm flex items-center justify-between gap-gutter-sm text-left ${
               active
-                ? 'bg-raised text-ink'
-                : 'text-muted hover:bg-raised/60 hover:text-ink'
+                ? 'bg-light-surface-container-highest border border-oxblood'
+                : 'hover:bg-light-surface-container-high transition-colors duration-state-change'
             }`}
           >
-            <span
-              aria-hidden="true"
-              className={`size-1.5 shrink-0 rounded-full ${dot}`}
-            />
-            <span className="min-w-0 flex-1 truncate">
-              {project.displayName}
+            <span className="inline-flex items-center gap-gutter-sm min-w-0">
+              <span
+                aria-hidden="true"
+                className={`w-2 h-2 rounded-full shrink-0 ${dot}`}
+              />
+              <span
+                className={`font-body text-body-sm truncate ${
+                  active
+                    ? 'text-light-on-surface'
+                    : 'text-light-on-surface-variant'
+                }`}
+              >
+                {project.displayName}
+              </span>
             </span>
             <span
-              className={`shrink-0 text-[11px] tabular-nums ${
-                missing
-                  ? 'text-negative'
-                  : stale
-                    ? 'text-warning'
-                    : 'text-faint'
+              className={`shrink-0 font-mono text-mono-sm tabular-nums ${
+                active ? 'text-oxblood' : 'text-light-secondary'
               }`}
             >
               {statusLabel(project, stale)}
@@ -220,7 +224,7 @@ export function ProjectRow({
                 event.preventDefault();
                 onReorderKey(event.key === 'ArrowUp' ? 'up' : 'down');
               }}
-              className="inline-flex cursor-grab touch-none text-faint active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-white md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+              className="inline-flex cursor-grab touch-none items-center justify-center text-light-on-surface-variant hover:text-oxblood transition-colors duration-state-change active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
             >
               <Icon name="grip" size={12} />
             </button>
@@ -231,7 +235,7 @@ export function ProjectRow({
               aria-label={`Project actions for ${project.displayName}`}
               aria-expanded={menuOpen}
               data-project-menu-trigger
-              className="inline-flex size-6 items-center justify-center rounded-full text-faint transition-opacity hover:bg-ground hover:text-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white md:opacity-0 md:group-hover:opacity-100 aria-expanded:opacity-100"
+              className="inline-flex size-6 items-center justify-center text-light-on-surface-variant hover:text-oxblood transition-colors duration-state-change md:opacity-0 md:group-hover:opacity-100 aria-expanded:opacity-100"
             >
               <Icon name="more" size={12} />
             </button>
@@ -252,19 +256,19 @@ export function ProjectRow({
                   ? { top: menuPosition.top }
                   : { bottom: menuPosition.bottom }),
               }}
-              className="z-50 w-52 overflow-y-auto overscroll-contain rounded-lg border border-line bg-panel p-1 shadow-2xl"
+              className="z-50 w-52 overflow-y-auto overscroll-contain bg-light-surface-container-lowest border border-light-outline rounded-sm p-gutter-xs min-w-[180px]"
             >
               <button
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
                 onClick={onStartRename}
-                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-muted hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-on-surface hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
               >
                 Rename
               </button>
 
-              <p className="px-2 pt-2 pb-1 text-[11px] tracking-wide text-faint uppercase">
+              <p className="px-gutter-sm pt-gutter-sm pb-gutter-xs font-mono text-label-sm uppercase text-light-on-surface-variant">
                 Move to
               </p>
               <button
@@ -273,7 +277,7 @@ export function ProjectRow({
                 tabIndex={-1}
                 disabled={project.groupId === null}
                 onClick={() => onMove(null)}
-                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-muted hover:bg-raised hover:text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"
+                className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-on-surface hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
               >
                 Ungrouped
               </button>
@@ -285,19 +289,19 @@ export function ProjectRow({
                   tabIndex={-1}
                   disabled={project.groupId === group.id}
                   onClick={() => onMove(group.id)}
-                  className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-muted hover:bg-raised hover:text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"
+                  className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-on-surface hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
                 >
                   {group.name}
                 </button>
               ))}
 
-              <div className="my-1 border-t border-line" />
+              <div className="my-gutter-xs border-t border-light-outline-variant" />
               <button
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
                 onClick={onReveal}
-                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-muted hover:bg-raised hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-on-surface hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
               >
                 Reveal in Explorer
               </button>
@@ -306,7 +310,7 @@ export function ProjectRow({
                 role="menuitem"
                 tabIndex={-1}
                 onClick={onRemove}
-                className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-negative hover:bg-raised focus-visible:outline-2 focus-visible:outline-white"
+                className="w-full text-left px-gutter-sm py-gutter-xs rounded-sm font-body text-body-sm text-light-error hover:bg-light-surface-container-high disabled:opacity-40 disabled:pointer-events-none"
               >
                 Remove from list
               </button>

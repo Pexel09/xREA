@@ -35,12 +35,85 @@ export interface ReportDocument {
   warnings: string[];
 }
 
+/** SARIF 2.1.0 rendering of a report document, for GitHub code scanning. */
+export function buildSarifDocument(document: ReportDocument): unknown {
+  const levelOf = (tier: string | null): string =>
+    tier === 'critical' || tier === 'high'
+      ? 'error'
+      : tier === 'medium'
+        ? 'warning'
+        : 'note';
+  return {
+    $schema:
+      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'xREA',
+            informationUri: 'https://github.com/Pexel09/xREA',
+            version: '2.4.1',
+            rules: [],
+          },
+        },
+        results: document.findings.map((finding) => ({
+          ruleId: finding.rule,
+          level: levelOf(finding.riskTier ?? null),
+          message: { text: finding.explanation },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: { uri: finding.file },
+                region: {
+                  startLine: finding.line,
+                  startColumn: finding.column ?? 1,
+                },
+              },
+            },
+          ],
+        })),
+      },
+    ],
+  };
+}
+
+/** Markdown rendering of a report document, for pull requests and wikis. */
+export function buildMarkdownDocument(document: ReportDocument): string {
+  const lines = [
+    `# xREA Audit Report — ${document.project.name}`,
+    '',
+    `- Kind: ${document.kind}`,
+    `- Finished: ${document.finishedAt}`,
+    `- Files scanned: ${document.summary.filesScanned ?? '—'}`,
+    `- Secrets: ${document.summary.secrets} · Vulnerabilities: ${document.summary.vulnerabilities} · Logic flags: ${document.summary.logicFlags ?? '—'}`,
+    '',
+    '## Findings',
+    '',
+    ...(document.findings.length === 0
+      ? ['No findings recorded in this run.']
+      : document.findings.map(
+          (finding) =>
+            `- **${finding.riskTier ?? finding.severity}** ${finding.title} — \`${finding.file}:${finding.line}\``,
+        )),
+    '',
+    ...(document.warnings.length > 0
+      ? ['## Warnings', '', ...document.warnings.map((warning) => `- ${warning}`), '']
+      : []),
+    '## Limitations',
+    '',
+    ...document.limitations.map((limitation) => `- ${limitation}`),
+    '',
+  ];
+  return lines.join('\n');
+}
+
 export function buildReportDocument(
   entry: RunHistoryEntry,
   manifest: ManifestSummary | null,
   generatedAt: Date = new Date(),
 ): ReportDocument {
-  const warnings: string[] = [];
+  const warnings: string[] = [...(entry.warnings ?? [])];
   if (entry.protection !== null && manifest === null) {
     warnings.push('Manifest file could not be read; file hashes omitted.');
   }

@@ -20,6 +20,13 @@ export const LOGIC_SYSTEM_PROMPT = [
   'reproducible behaviour.',
   'Reply with ONLY a JSON object of the form',
   '{"findings":[{"file":"<path>","line":<number>,"summary":"<one or two sentences>","severity":"high"|"medium"|"low"}]}.',
+  'In the same reply, also flag system-design anti-patterns the excerpts prove:',
+  'N+1 patterns (a database query inside a loop over rows), repeated expensive',
+  'work on a hot path with no caching in evidence, or access patterns that',
+  'imply an unindexed hot lookup. Mark them with "kind":"architecture" and',
+  'severity medium (high only if the loop/query runs per user request).',
+  'Absence of evidence in an excerpt is not a finding: flag only patterns',
+  'actually shown.',
   'Use only files and line numbers shown in the excerpts. If nothing is',
   'exposed, reply {"findings":[]}. Do not rewrite the code.',
 ].join(' ');
@@ -44,18 +51,31 @@ export function renderPreviewText(payload: PreviewPayload): string {
   return sections.join('\n').trim();
 }
 
-export function buildOllamaChatRequest(input: {
+/** Generic chat request for agent/fix-prompt calls with caller-owned prompts. */
+export function buildOllamaChatRequestFor(input: {
   model: string;
-  payload: PreviewPayload;
+  system: string;
+  userText: string;
 }): OllamaChatRequest {
   return {
     model: input.model,
     stream: false,
     messages: [
-      { role: 'system', content: LOGIC_SYSTEM_PROMPT },
-      { role: 'user', content: renderPreviewText(input.payload) },
+      { role: 'system', content: input.system },
+      { role: 'user', content: input.userText },
     ],
   };
+}
+
+export function buildOllamaChatRequest(input: {
+  model: string;
+  payload: PreviewPayload;
+}): OllamaChatRequest {
+  return buildOllamaChatRequestFor({
+    model: input.model,
+    system: LOGIC_SYSTEM_PROMPT,
+    userText: renderPreviewText(input.payload),
+  });
 }
 
 const ollamaResponseSchema = z.object({
@@ -78,6 +98,8 @@ const logicFindingsResponseSchema = z.object({
       line: z.number().int().positive(),
       summary: z.string().min(1),
       severity: z.string().optional(),
+      kind: z.string().optional(),
+      invariant: z.string().min(1).optional(),
     }),
   ),
 });
@@ -125,6 +147,8 @@ export function parseLogicFindingsText(
       column: null,
       severity,
       summary: entry.summary,
+      ...(entry.kind === 'architecture' ? { kind: 'architecture' as const } : {}),
+      ...(entry.invariant !== undefined ? { invariant: entry.invariant } : {}),
     });
     results.push(candidate);
     if (results.length >= 20) break;
