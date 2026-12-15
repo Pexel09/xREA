@@ -4,6 +4,8 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![xREA — Seal the Gates against reverse engineering](docs/presentation/assets/hero-banner.svg)
+
 xREA is an MIT-licensed TypeScript toolkit that raises the cost of reverse
 engineering and casual cloning. It combines selective build-time obfuscation,
 runtime tamper signals, and an optional self-hosted verification service.
@@ -32,6 +34,10 @@ economics of automated analysis instead of claiming to prevent it:
 The core principle is **deny evidence, don't just obscure code**: where a verdict
 can live on a server you control, put it there. Client-side obfuscation is a cost
 multiplier, not a vault.
+
+## The six-step siege workflow
+
+![Scan, triage, logic review, protect, report, and verify — the xREA workflow](docs/presentation/assets/steps-flow.svg)
 
 ## Architecture
 
@@ -165,6 +171,13 @@ The same engine ships through three channels:
 The scanner honours a project `.xreaignore` file (path, glob, or `path:line`,
 each with a required `# reason`), and its headless CLI accepts
 `--fail-on critical|high|medium|low` plus `--format json|text` for CI gating.
+
+## Inside the desktop app
+
+| Overview | Results |
+| --- | --- |
+| ![Overview screen](docs/presentation/assets/stitch_overview_viewport.jpg) | ![Results screen](docs/presentation/assets/stitch_results.jpg) |
+| ![Protect screen](docs/presentation/assets/stitch_protect.jpg) | ![Reports screen](docs/presentation/assets/stitch_reports.jpg) |
 
 ## Repository layout
 
