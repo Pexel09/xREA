@@ -1,0 +1,260 @@
+@import "tailwindcss";
+
+/*
+ * xREA — Parchment & Oxblood design system, copied token-for-token from
+ * stitch_trojan_wall_defense_system/anti_rea_historical_ink_design_system.md
+ * and the stitch screens' tailwind.config (colors, radius, spacing, fonts,
+ * type sizes, motion). Class names below (bg-light-surface-container-low,
+ * text-headline-lg, duration-state-change, ...) are the stitch class names.
+ * The stitch parchment background images (lh3.googleusercontent.com/aida/…)
+ * require a Google sign-in session and fail to load outside it, so the two
+ * parchment classes fall back to the stitch flat token grounds (#E8DFCE).
+ */
+@theme {
+  --font-sans: "Imprima", ui-sans-system, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Cinzel", sans-serif;
+  --font-headline: "Cinzel", sans-serif;
+  --font-title: "Cinzel", sans-serif;
+  --font-body: "Imprima", sans-serif;
+  --font-label: "Imprima", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  --color-oxblood: #5a1e1b;
+  --color-blood-red: #9e1b1b;
+  --color-parchment-ground: #e8dfce;
+  --color-iron-ink: #211b10;
+
+  --color-light-primary: #3e0908;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-container: #5a1e1b;
+  --color-light-on-primary-container: #d9837b;
+  --color-light-secondary: #526255;
+  --color-light-on-secondary: #ffffff;
+  --color-light-secondary-container: #d2e4d4;
+  --color-light-on-secondary-container: #56675a;
+  --color-light-tertiary: #2c1900;
+  --color-light-on-tertiary: #ffffff;
+  --color-light-tertiary-container: #452d0c;
+  --color-light-on-tertiary-container: #b7946a;
+  --color-light-error: #b22a27;
+  --color-light-on-error: #ffffff;
+  --color-light-error-container: #ffdad6;
+  --color-light-on-error-container: #8f0e12;
+  --color-light-background: #fff8f3;
+  --color-light-on-background: #211b10;
+  --color-light-surface: #fff8f3;
+  --color-light-surface-dim: #e5d8c7;
+  --color-light-surface-bright: #fff8f3;
+  --color-light-surface-container-lowest: #ffffff;
+  --color-light-surface-container-low: #fff2e1;
+  --color-light-surface-container: #faecdb;
+  --color-light-surface-container-high: #f4e6d5;
+  --color-light-surface-container-highest: #eee1cf;
+  --color-light-on-surface: #211b10;
+  --color-light-surface-variant: #f6ddda;
+  --color-light-on-surface-variant: #544341;
+  --color-light-outline: #867270;
+  --color-light-outline-variant: #d9c1bf;
+  --color-light-inverse-surface: #372f24;
+  --color-light-inverse-on-surface: #fdefdd;
+  --color-light-inverse-primary: #ffb3ad;
+
+  --color-dark-primary: #ffb3ad;
+  --color-dark-on-primary: #581c1a;
+  --color-dark-primary-container: #5a1e1b;
+  --color-dark-on-primary-container: #d9837b;
+  --color-dark-secondary: #b9cbbb;
+  --color-dark-on-secondary: #243429;
+  --color-dark-secondary-container: #3d4d41;
+  --color-dark-on-secondary-container: #abbdad;
+  --color-dark-tertiary: #e6c093;
+  --color-dark-on-tertiary: #432c0a;
+  --color-dark-tertiary-container: #452d0c;
+  --color-dark-on-tertiary-container: #b7946a;
+  --color-dark-error: #ffb4ac;
+  --color-dark-on-error: #690006;
+  --color-dark-error-container: #8f0e12;
+  --color-dark-on-error-container: #ffdad6;
+  --color-dark-background: #181209;
+  --color-dark-on-background: #eee1cf;
+  --color-dark-surface: #181209;
+  --color-dark-surface-dim: #181209;
+  --color-dark-surface-bright: #40382c;
+  --color-dark-surface-container-lowest: #130d05;
+  --color-dark-surface-container-low: #211b10;
+  --color-dark-surface-container: #251f14;
+  --color-dark-surface-container-high: #30291e;
+  --color-dark-surface-container-highest: #3b3428;
+  --color-dark-on-surface: #eee1cf;
+  --color-dark-surface-variant: #544341;
+  --color-dark-on-surface-variant: #d9c1bf;
+  --color-dark-outline: #a18c8a;
+  --color-dark-outline-variant: #544341;
+  --color-dark-inverse-surface: #eee1cf;
+  --color-dark-inverse-on-surface: #372f24;
+  --color-dark-inverse-primary: #924944;
+
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-full: 9999px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 56px;
+  --spacing-section-lg: 80px;
+  --spacing-page-margin: 32px;
+
+  --text-display-lg: 64px;
+  --text-display-lg--line-height: 68px;
+  --text-display-lg--letter-spacing: 1.5px;
+  --text-display-lg--font-weight: 500;
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: 0.5px;
+  --text-display-lg-mobile--font-weight: 600;
+  --text-display-md: 44px;
+  --text-display-md--line-height: 50px;
+  --text-display-md--letter-spacing: 1px;
+  --text-display-md--font-weight: 500;
+  --text-display-md-mobile: 28px;
+  --text-display-md-mobile--line-height: 34px;
+  --text-display-md-mobile--letter-spacing: 0.25px;
+  --text-display-md-mobile--font-weight: 600;
+  --text-headline-lg: 36px;
+  --text-headline-lg--line-height: 44px;
+  --text-headline-lg--letter-spacing: 0.5px;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-lg-mobile: 24px;
+  --text-headline-lg-mobile--line-height: 30px;
+  --text-headline-lg-mobile--letter-spacing: 0.25px;
+  --text-headline-lg-mobile--font-weight: 600;
+  --text-headline-md: 26px;
+  --text-headline-md--line-height: 32px;
+  --text-headline-md--letter-spacing: 0.25px;
+  --text-headline-md--font-weight: 600;
+  --text-title-lg: 20px;
+  --text-title-lg--line-height: 28px;
+  --text-title-lg--letter-spacing: 0.5px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 16px;
+  --text-title-md--line-height: 24px;
+  --text-title-md--letter-spacing: 0.1px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 17px;
+  --text-body-lg--line-height: 26px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 15px;
+  --text-body-md--line-height: 23px;
+  --text-body-md--letter-spacing: 0.1px;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 19px;
+  --text-body-sm--letter-spacing: 0.15px;
+  --text-body-sm--font-weight: 400;
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 1.2px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 1px;
+  --text-label-md--font-weight: 600;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 15px;
+  --text-label-sm--letter-spacing: 0.8px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 22px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 500;
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 18px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 400;
+
+  --duration-state-change: 150ms;
+  --duration-surface-enter: 240ms;
+  --duration-surface-exit: 150ms;
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-parchment-ground);
+  color: var(--color-light-on-surface);
+  font-family: var(--font-body);
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Stitch <style> verbatim (material symbols sizing + parchment grounds).
+   The stitch aida texture URLs need a Google session; flat token grounds
+   are the fallback rendered by the stitch screens without one. */
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.parchment-roman-bg {
+  background-color: var(--color-parchment-ground);
+  background-size: cover;
+  background-position: center;
+}
+
+.parchment-plain-bg {
+  background-color: var(--color-parchment-ground);
+  background-size: cover;
+  background-position: center;
+}
+
+/* One visible keyboard focus treatment across every control. */
+:focus-visible {
+  outline: 2px solid var(--color-oxblood);
+  outline-offset: 2px;
+}
+
+/* Stitch surface-enter motion (240ms) for a row arriving. */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.row-in {
+  animation: row-in 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-in {
+    animation: none;
+  }
+}

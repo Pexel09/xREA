@@ -1,0 +1,7 @@
+{
+  "name": "xrea-protect-sample",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal Vite app for desktop protect integration tests. The bridge generates shield.config.ts here (on a temp copy) during tests."
+}

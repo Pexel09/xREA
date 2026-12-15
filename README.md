@@ -4,15 +4,20 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+![xREA — Seal the Gates against reverse engineering](docs/presentation/assets/hero-banner.svg)
+
 xREA is an MIT-licensed TypeScript toolkit that raises the cost of reverse
 engineering and casual cloning. It combines selective build-time obfuscation,
 runtime tamper signals, and an optional self-hosted verification service.
 
-> **Status: pre-alpha.** The configuration contract (`@xrea/config-schema`) is
-> implemented and tested. The CLI, build pipeline, runtime shield, and
-> verification server are not implemented yet, and the interface may change
-> before the first release. xREA raises the cost of reverse engineering — it does
-> not make software impossible to analyse or copy.
+> **Status: pre-alpha.** The configuration contract (`@xrea/config-schema`), the
+> CLI and Vite build pipeline (`@xrea/cli`), the single-IIFE runtime shield with
+> probes, scoring, deferred actions, integrity checks, and decoys
+> (`@xrea/runtime-shield`), and the optional verification server
+> (`@xrea/verification-server`, v0 with development-grade in-memory persistence)
+> are implemented and tested. Runtime-side reporting is not wired yet, and the
+> interface may change before the first release. xREA raises the cost of reverse
+> engineering — it does not make software impossible to analyse or copy.
 
 ## What it does
 
@@ -29,6 +34,10 @@ economics of automated analysis instead of claiming to prevent it:
 The core principle is **deny evidence, don't just obscure code**: where a verdict
 can live on a server you control, put it there. Client-side obfuscation is a cost
 multiplier, not a vault.
+
+## The six-step siege workflow
+
+![Scan, triage, logic review, protect, report, and verify — the xREA workflow](docs/presentation/assets/steps-flow.svg)
 
 ## Architecture
 
@@ -53,7 +62,7 @@ xREA has three layers, each usable on its own:
    licence tokens, domain locking, revocation lists, and server-side anomaly
    detection. The server is authoritative for licence validity and capabilities,
    but it is fully optional: the CLI and runtime shield must work offline and
-   without it.
+   without it. v0 keeps state in memory; durable storage is planned.
 
 ## Install
 
@@ -64,16 +73,27 @@ source:
 git clone https://github.com/Pexel09/xREA.git
 cd xREA
 bun install
+bun run build
 ```
+
+`bun run build` is required after installing from source: it produces the
+`dist/` artifacts for every workspace package, including the `xrea` executable
+and the `@xrea/config-schema` / `@xrea/runtime-shield` modules the CLI imports.
+Installation alone does not create them.
 
 Requirements: Bun 1.4+ (primary toolchain) and Node.js 20+ (Vite plugin and
 optional verification server).
 
+> **New to the project?** Follow the step-by-step guide in
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) - it walks you from an
+empty machine to your first merged change in about 15 minutes.
+
 ## Quick start
 
 The configuration contract is implemented in
-[`@xrea/config-schema`](packages/config-schema/). The example below validates
-today; the build pipeline that consumes it is not implemented yet.
+[`@xrea/config-schema`](packages/config-schema/); the CLI, Vite plugin, and
+runtime shield are implemented in their packages. The example below validates
+today.
 
 ```ts
 // shield.config.ts
@@ -108,14 +128,56 @@ export default defineConfig({
 });
 ```
 
-Once the CLI is implemented, a build will run through:
+A build runs through the built CLI entry point. From this checkout, after
+`bun install` and `bun run build`, run it against the bundled example app at
+[`packages/cli/test/fixtures/app`](packages/cli/test/fixtures/app): its
+`index.html` is the Vite entry point, `src/main.ts` imports the licensing
+feature, and its `shield.config.ts` allowlists `src/features/licensing/**`:
+
+```bash
+node packages/cli/dist/cli.js build --cwd packages/cli/test/fixtures/app --config shield.config.ts
+```
+
+This writes the production bundle (with the licensing target transformed and
+the runtime asset injected) to the fixture's `dist/` directory and the build
+manifest/report under its `.xrea/builds/<buildId>/` directory; both are
+gitignored. The example's licensing secret string does not appear in the
+emitted JavaScript.
+
+In an application project that installs `@xrea/cli` as a dependency, `bun
+install` links its `xrea` binary into that project's `node_modules/.bin`, so
+the same build runs as:
 
 ```bash
 bunx xrea build --config shield.config.ts
 ```
 
-The Vite plugin will be exposed as `@xrea/cli/vite`. Webpack and Rollup adapters
-are planned after Vite.
+The Vite plugin is exposed as `@xrea/cli/vite`. Webpack and Rollup adapters are
+planned after Vite.
+
+## Distributions
+
+The same engine ships through three channels:
+
+- **CLI / Vite plugin** (`@xrea/cli`) for build-time protection.
+- **Desktop app** (`@xrea/desktop-app`, Tauri) for scanning, reviewing, and
+  protecting a project with a GUI, plus a multi-project sidebar.
+- **Claude Code Agent Skill** (`skills/xrea/`) for AI-assisted sessions:
+  `SKILL.md` describes the scan → triage → protect → verify → honest-report
+  workflow, `scripts/` wraps the same scanner, and `references/` loads
+  severity rules and per-stack notes on demand. `.claude-plugin/` carries the
+  plugin and marketplace manifests.
+
+The scanner honours a project `.xreaignore` file (path, glob, or `path:line`,
+each with a required `# reason`), and its headless CLI accepts
+`--fail-on critical|high|medium|low` plus `--format json|text` for CI gating.
+
+## Inside the desktop app
+
+| Overview | Results |
+| --- | --- |
+| ![Overview screen](docs/presentation/assets/stitch_overview_viewport.jpg) | ![Results screen](docs/presentation/assets/stitch_results.jpg) |
+| ![Protect screen](docs/presentation/assets/stitch_protect.jpg) | ![Reports screen](docs/presentation/assets/stitch_reports.jpg) |
 
 ## Repository layout
 
@@ -125,9 +187,12 @@ are planned after Vite.
 ├── .husky/                  # Local pre-commit and pre-push guardrails
 ├── packages/
 │   ├── cli/                 # @xrea/cli — CLI and Vite plugin
+│   ├── desktop-app/         # @xrea/desktop-app — Tauri GUI + local scanner
 │   ├── runtime-shield/      # @xrea/runtime-shield — injected IIFE
 │   ├── verification-server/ # @xrea/verification-server — optional API
 │   └── config-schema/       # @xrea/config-schema — Zod config contract
+├── skills/xrea/             # Claude Code Agent Skill (scan → protect → verify)
+├── .claude-plugin/          # Claude Code plugin + marketplace manifests
 ├── .gitattributes
 ├── .gitignore
 ├── bun.lock
@@ -162,11 +227,16 @@ are planned after Vite.
 
 ## Documentation
 
+- [Presentation](docs/presentation/README.md) — a visual tour of the project:
+  the six-step siege workflow, the numbers behind the toolkit, and the desktop
+  app screens exactly as designed in the Stitch design system.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, conventions, and review expectations.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting and scope.
 - [DISCLAIMER.md](DISCLAIMER.md) — responsible-use terms.
 - [`packages/config-schema`](packages/config-schema/) — the implemented configuration
   contract for `shield.config.ts`.
+- [`packages/verification-server`](packages/verification-server/) — the optional
+  self-hosted verification API (private workspace package, not published).
 
 ## Contributing
 

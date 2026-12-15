@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" font-family="Georgia, 'Times New Roman', serif">
+  <defs>
+    <linearGradient id="parch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F5EBD8"/>
+      <stop offset="0.55" stop-color="#E8DFCE"/>
+      <stop offset="1" stop-color="#D9CBAD"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#parch)"/>
+  <rect x="14" y="14" width="1252" height="612" fill="none" stroke="#5A1E1B" stroke-width="2"/>
+  <rect x="24" y="24" width="1232" height="592" fill="none" stroke="#211B10" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- faint colosseum arches motif -->
+  <g stroke="#211B10" stroke-opacity="0.10" fill="none" stroke-width="2">
+    <path d="M980 560 V440 a40 40 0 0 1 80 0 V560"/>
+    <path d="M1080 560 V440 a40 40 0 0 1 80 0 V560"/>
+    <path d="M1180 560 V440 a40 40 0 0 1 60 0 V560"/>
+    <path d="M960 560 H1280"/>
+  </g>
+  <g stroke="#9E1B1B" stroke-opacity="0.08" fill="none" stroke-width="2">
+    <circle cx="160" cy="140" r="70"/>
+    <circle cx="160" cy="140" r="50"/>
+  </g>
+  <!-- shield sigil -->
+  <g transform="translate(96,84)">
+    <path d="M42 6 L78 20 V52 C78 74 62 88 42 96 C22 88 6 74 6 52 V20 Z" fill="#5A1E1B" stroke="#211B10" stroke-width="2.5"/>
+    <path d="M30 34 L54 66 M54 34 L30 66" stroke="#E8DFCE" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="200" y="150" font-size="52" letter-spacing="10" fill="#211B10">XREA</text>
+  <text x="202" y="184" font-size="20" letter-spacing="5" fill="#5A1E1B" font-family="Verdana, sans-serif" font-weight="bold">ANTI REVERSE ENGINEERING</text>
+  <text x="96" y="318" font-size="86" letter-spacing="4" fill="#211B10">SEAL THE GATES</text>
+  <g stroke="#5A1E1B" stroke-width="2.5">
+    <line x1="98" y1="340" x2="560" y2="340"/>
+    <path d="M98 340 l16 -7 v14 Z" fill="#5A1E1B"/>
+    <path d="M560 340 l-16 -7 v14 Z" fill="#5A1E1B"/>
+  </g>
+  <text x="98" y="392" font-size="27" letter-spacing="3" fill="#5A1E1B">THE AGE OF SOVEREIGN CODE &amp; HARDENED BINARIES</text>
+  <text x="98" y="448" font-size="23" fill="#211B10" font-family="Verdana, sans-serif">Keep the Trojan Horse of reverse engineering outside your project walls.</text>
+  <text x="98" y="480" font-size="23" fill="#211B10" font-family="Verdana, sans-serif">Deny the evidence automated readers use to reconstruct your build.</text>
+  <g font-family="Verdana, sans-serif" font-size="17">
+    <rect x="98" y="520" width="300" height="52" fill="#5A1E1B"/>
+    <text x="248" y="552" fill="#E8DFCE" text-anchor="middle" letter-spacing="2">WITNESS THE SIEGE</text>
+    <rect x="414" y="520" width="300" height="52" fill="none" stroke="#5A1E1B" stroke-width="2"/>
+    <text x="564" y="552" fill="#5A1E1B" text-anchor="middle" letter-spacing="2">OPEN DESKTOP APP</text>
+  </g>
+  <text x="1180" y="596" font-size="16" fill="#211B10" fill-opacity="0.55" text-anchor="end" font-family="Verdana, sans-serif">github.com/Pexel09/xREA</text>
+</svg>

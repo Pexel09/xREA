@@ -1,0 +1,7 @@
+{
+  "name": "xrea-sample-project",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deliberately unsafe sample project for xREA desktop analysis tests. Contains fake credentials only."
+}

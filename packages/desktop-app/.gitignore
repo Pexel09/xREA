@@ -1,0 +1,20 @@
+# Dependencies / build output (root .gitignore also covers these)
+node_modules/
+dist/
+.turbo/
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Generated sidecar executable (bun run build:bridge)
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
+
+# Design-tooling working files (direction sheets, inspector screenshots)
+.taste-skill/
+
+# Logs, coverage, local env
+*.log
+coverage/
+.env*

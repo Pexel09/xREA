@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" font-family="Georgia, 'Times New Roman', serif">
+  <rect width="1280" height="300" fill="#211B10"/>
+  <rect x="14" y="14" width="1252" height="272" fill="none" stroke="#5A1E1B" stroke-width="2"/>
+  <rect x="24" y="24" width="1232" height="252" fill="none" stroke="#E8DFCE" stroke-opacity="0.18"/>
+  <text x="640" y="64" text-anchor="middle" font-size="22" letter-spacing="8" fill="#D9837B">THE CITADEL AT ARMS</text>
+  <line x1="500" y1="80" x2="780" y2="80" stroke="#5A1E1B" stroke-width="1.5"/>
+  <g text-anchor="middle" fill="#E8DFCE">
+    <text x="150" y="170" font-size="58">6</text>
+    <text x="150" y="212" font-size="17" font-family="Verdana, sans-serif" fill-opacity="0.85">PACKAGES</text>
+    <line x1="265" y1="130" x2="265" y2="230" stroke="#E8DFCE" stroke-opacity="0.15"/>
+    <text x="385" y="170" font-size="58">3</text>
+    <text x="385" y="212" font-size="17" font-family="Verdana, sans-serif" fill-opacity="0.85">DISTRIBUTIONS</text>
+    <line x1="500" y1="130" x2="500" y2="230" stroke="#E8DFCE" stroke-opacity="0.15"/>
+    <text x="615" y="170" font-size="58">33.5K</text>
+    <text x="615" y="212" font-size="17" font-family="Verdana, sans-serif" fill-opacity="0.85">LINES OF TS</text>
+    <line x1="740" y1="130" x2="740" y2="230" stroke="#E8DFCE" stroke-opacity="0.15"/>
+    <text x="855" y="170" font-size="58">86</text>
+    <text x="855" y="212" font-size="17" font-family="Verdana, sans-serif" fill-opacity="0.85">TEST FILES</text>
+    <line x1="960" y1="130" x2="960" y2="230" stroke="#E8DFCE" stroke-opacity="0.15"/>
+    <text x="1105" y="170" font-size="58">0</text>
+    <text x="1105" y="212" font-size="17" font-family="Verdana, sans-serif" fill-opacity="0.85">RUNTIME DEPS</text>
+  </g>
+</svg>
