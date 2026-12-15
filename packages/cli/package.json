@@ -36,7 +36,7 @@
   "dependencies": {
     "@xrea/config-schema": "workspace:*",
     "@xrea/runtime-shield": "workspace:*",
-    "citty": "^0.1.6",
+    "citty": "^0.2.2",
     "javascript-obfuscator": "^4.1.0",
     "zod": "^4.0.0"
   },
