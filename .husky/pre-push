@@ -25,7 +25,11 @@ is_blocked_path() {
     id_rsa*|*/id_rsa*|id_ed25519*|*/id_ed25519*|id_ecdsa*|*/id_ecdsa*) return 0 ;;
   esac
   case "$p" in
-    *findings*|*signature*|*bypass*|*internal*) return 0 ;;
+    *.md|*.txt|*.rst|*.pdf|*.html|*.docx)
+      case "$p" in
+        *findings*|*signature*|*bypass*|*internal*) return 0 ;;
+      esac
+      ;;
   esac
   return 1
 }

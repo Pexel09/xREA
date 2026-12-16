@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hashText } from '../results/fixPrompt';
 import { riskTierOf } from '../results/findingView';
 import type { FindingView } from '../results/findingView';
 
@@ -26,11 +27,20 @@ export const logicFindingsSchema = z.array(logicFindingSchema);
 
 export function toLogicFindingView(finding: LogicFinding, model: string): FindingView {
   const category = finding.kind === 'architecture' ? 'architecture' : 'logic';
+  const material = [
+    finding.file,
+    String(finding.line),
+    finding.column === null ? '' : String(finding.column),
+    finding.severity,
+    finding.kind ?? '',
+    finding.summary,
+    finding.invariant ?? '',
+  ].join('\u0000');
   return {
     id:
       category === 'logic'
-        ? `llm-${finding.file}-${finding.line}`
-        : `llm-${category}-${finding.file}-${finding.line}`,
+        ? `llm-${finding.file}-${finding.line}-${hashText(material)}`
+        : `llm-${category}-${finding.file}-${finding.line}-${hashText(material)}`,
     category,
     severity: finding.severity,
     riskTier: riskTierOf({ category, severity: finding.severity }),

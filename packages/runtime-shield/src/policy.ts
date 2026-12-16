@@ -6,6 +6,16 @@ export interface CompiledRuntimePolicy {
   readonly c: number;
   readonly a: readonly CompiledRuntimeAction[];
   readonly i: readonly CompiledIntegrityEntry[];
+  readonly f?: CompiledVerificationPolicy;
+}
+
+export interface CompiledVerificationPolicy {
+  /** Verification endpoint base URL, trailing slash removed. */
+  readonly e: string;
+  /** Report tuple: [minScore, sampleRate, batchSize, intervalMs]. */
+  readonly r?: readonly [number, number, number, number];
+  /** License tuple: [tokenSource (1=meta, 2=cookie), tokenName]. */
+  readonly l?: readonly [number, string];
 }
 
 export interface CompiledRuntimeAction {

@@ -48,9 +48,10 @@ Invariants:
 - **Zero duplicated logic** between CLI and GUI — the GUI wraps the shared
   engine; it does not reimplement it. (There is no `packages/core` in this
   repo; the engine is `@xrea/cli` + `@xrea/config-schema`.)
-- **No cloud calls by default.** The planned LLM pass runs locally (Ollama)
-  by default; any cloud provider requires explicit per-project opt-in with a
-  preview of exactly what would be sent. Wiring is Phase 5.
+- **No cloud calls by default.** Scans stay local unless you explicitly opt in
+  to dependency CVE lookups (`XREA_OSV=1`). The logic pass runs locally
+  (Ollama) by default; any cloud provider requires explicit per-project opt-in
+  with a preview of exactly what would be sent.
 - **Secrets never in plaintext config.** API keys will be stored via Windows
   Credential Manager through Tauri secure storage (Phase 7).
 - **Protection is config-driven** — what's obfuscated and how the runtime
@@ -105,7 +106,8 @@ bun run tauri:dev
 bun run tauri:build  # NSIS installer
 
 # Environment overrides: XREA_SCAN_ROOT (default project), XREA_BRIDGE_PATH (sidecar),
-# XREA_OLLAMA_BASE_URL (default http://localhost:11434)
+# XREA_OLLAMA_BASE_URL (default http://localhost:11434),
+# XREA_OSV=1 (opt in to dependency CVE lookups against api.osv.dev; off by default)
 ```
 
 ## Structure
@@ -219,6 +221,11 @@ v3 (Windows Credential Manager). Capabilities are granted per phase in
   by gitleaks). `filesScanned` in the summary makes coverage visible.
 - **Missing tools degrade, never crash:** each tool reports
   `ok | unavailable | error | timeout` with its version when present.
+- **Dependency CVEs (OSV) are opt-in:** ordinary scans make no outbound
+  requests. Set `XREA_OSV=1` to query the public OSV API for exact pinned
+  versions from `package-lock.json` / `package.json`; only
+  `{ package: { name, ecosystem: "npm" }, version }` coordinates leave the
+  machine, and failures fail open with a warning.
 - **`.xreaignore`:** one entry per line as a path, glob, or `path:line`,
   followed by a required inline `# reason`. A finding is skipped only when it
   matches an entry *and* that entry has a reason; a bare pattern produces a

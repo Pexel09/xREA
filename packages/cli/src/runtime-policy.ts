@@ -3,6 +3,7 @@ import type {
   CompiledIntegrityEntry,
   CompiledRuntimeAction,
   CompiledRuntimePolicy,
+  CompiledVerificationPolicy,
 } from '@xrea/runtime-shield';
 
 const ACTION_KIND = {
@@ -40,6 +41,39 @@ function compileAction(action: ResponseAction): CompiledRuntimeAction {
   }
 }
 
+function compileVerification(
+  verification: ShieldConfig['verification'],
+): CompiledVerificationPolicy | undefined {
+  if (!verification?.enabled || verification.endpoint === undefined) {
+    return undefined;
+  }
+
+  const endpoint = verification.endpoint.replace(/\/+$/, '');
+  const report = verification.report;
+  const license = verification.license;
+  const compiledLicense =
+    license?.enabled === true &&
+    license.tokenSource !== 'none' &&
+    license.tokenName !== undefined
+      ? ([license.tokenSource === 'meta' ? 1 : 2, license.tokenName] as const)
+      : undefined;
+
+  return {
+    e: endpoint,
+    ...(report?.enabled === true
+      ? {
+          r: [
+            report.minScore,
+            report.sampleRate,
+            report.batchSize,
+            report.intervalMs,
+          ] as const,
+        }
+      : {}),
+    ...(compiledLicense === undefined ? {} : { l: compiledLicense }),
+  };
+}
+
 /**
  * Compiles developer-facing runtime config into the opaque transport consumed by
  * the injected IIFE. Keys are deliberately meaningless in shipped output.
@@ -48,6 +82,7 @@ export function compileRuntimePolicy(
   input: CompileRuntimePolicyInput,
 ): CompiledRuntimePolicy {
   const { probes, response } = input.config.runtime;
+  const verification = compileVerification(input.config.verification);
 
   return {
     v: 1,
@@ -63,5 +98,6 @@ export function compileRuntimePolicy(
     c: response.cooldownMs,
     a: response.actions.map(compileAction),
     i: input.integrity ?? [],
+    ...(verification === undefined ? {} : { f: verification }),
   };
 }

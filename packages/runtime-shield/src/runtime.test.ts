@@ -4,6 +4,8 @@ import {
   runtimeEntry,
   type RuntimeDocument,
   type RuntimeElement,
+  type RuntimeFetchInit,
+  type RuntimeResponse,
   type RuntimeStorage,
   type RuntimeWindow,
 } from './runtime.js';
@@ -49,6 +51,11 @@ interface WindowOptions {
   readonly fetch?: RuntimeWindow['fetch'];
   readonly crypto?: RuntimeWindow['crypto'];
   readonly document?: RuntimeDocument;
+}
+
+interface DocumentOptions {
+  readonly cookie?: string;
+  readonly meta?: Readonly<Record<string, string>>;
 }
 
 const EPOCH = 1_700_000_000_000;
@@ -122,6 +129,9 @@ function createWindow(clock: FakeClock, options: WindowOptions = {}): FakeWindow
 
       return id;
     },
+    clearTimeout(id) {
+      if (typeof id === 'number') clock.timers.delete(id);
+    },
     sessionStorage: storage,
     location,
     navigator: { webdriver: options.webdriver ?? false },
@@ -157,7 +167,7 @@ function createNode(tag: string): FakeElement {
   return node;
 }
 
-function createDocument(): FakeDocument {
+function createDocument(options: DocumentOptions = {}): FakeDocument {
   const body = createNode('body');
   const documentElement = createNode('html');
   const created: FakeElement[] = [];
@@ -166,11 +176,25 @@ function createDocument(): FakeDocument {
     body,
     documentElement,
     created,
+    cookie: options.cookie ?? '',
     createElement(tag) {
       const node = createNode(tag);
       created.push(node);
 
       return node;
+    },
+    querySelector(selector) {
+      const match = /^meta\[name="((?:\\.|[^"\\])*)"\]$/.exec(selector);
+      if (!match) return null;
+      const name = (match[1] ?? '').replace(/\\(["\\])/g, '$1');
+      if (!options.meta || !(name in options.meta)) return null;
+      const content = options.meta[name] ?? '';
+
+      return {
+        getAttribute(attribute) {
+          return attribute === 'content' ? content : null;
+        },
+      };
     },
   };
 }
@@ -659,5 +683,360 @@ describe('runtimeEntry', () => {
     expect(() => advance(clock, 0)).not.toThrow();
     expect(window.reloads).toBe(0);
     expect(window.assigned).toEqual([]);
+  });
+
+  it('verifies a meta license token and turns an invalid verdict into a delayed signal', async () => {
+    const clock = createClock();
+    const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+    const window = suspiciousWindow(clock, {
+      fetch: (url, init) => {
+        calls.push(init === undefined ? { url } : { url, init });
+
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ valid: false, reason: 'revoked' }),
+        });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 0, 0],
+        d: [0, 0],
+        a: [{ k: 1, s: 1, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', l: [1, 'xrea-license'] },
+      }),
+      window,
+      createDocument({ meta: { 'xrea-license': 'signed-token' } }),
+    );
+
+    advance(clock, 0);
+    await flush();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://verify.example.com/v1/license/verify');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(JSON.parse(calls[0]?.init?.body ?? '{}')).toEqual({
+      token: 'signed-token',
+      buildId: '0123456789abcdef',
+    });
+
+    advance(clock, 0);
+    expect(window.reloads).toBe(1);
+  });
+
+  it('accepts a cookie license token without scoring when the server validates it', async () => {
+    const clock = createClock();
+    const tokens: string[] = [];
+    const window = suspiciousWindow(clock, {
+      fetch: (_url, init) => {
+        const body = JSON.parse(init?.body ?? '{}') as { token?: string };
+        tokens.push(body.token ?? '');
+
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ valid: true }),
+        });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 0, 0],
+        d: [0, 0],
+        a: [{ k: 1, s: 1, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', l: [2, 'xrea_session'] },
+      }),
+      window,
+      createDocument({ cookie: 'theme=dark; xrea_session=token.value; other=1' }),
+    );
+
+    advance(clock, 0);
+    await flush();
+    advance(clock, 10_000);
+
+    expect(tokens).toEqual(['token.value']);
+    expect(window.reloads).toBe(0);
+  });
+
+  it('treats a missing configured license token as an invalid license signal', () => {
+    const clock = createClock();
+    let fetched = 0;
+    const window = suspiciousWindow(clock, {
+      fetch: () => {
+        fetched += 1;
+
+        return Promise.resolve({ ok: true });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 0, 0],
+        d: [0, 0],
+        a: [{ k: 1, s: 1, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', l: [1, 'xrea-license'] },
+      }),
+      window,
+      createDocument(),
+    );
+
+    advance(clock, 0);
+
+    expect(fetched).toBe(0);
+    expect(window.reloads).toBe(1);
+  });
+
+  it('sends batched signal reports when configured', async () => {
+    const clock = createClock();
+    const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+    const window = suspiciousWindow(clock, {
+      webdriver: true,
+      fetch: (url, init) => {
+        calls.push(init === undefined ? { url } : { url, init });
+
+        return Promise.resolve({ ok: true });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 1, 0],
+        d: [0, 0],
+        a: [{ k: 0, s: 0, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', r: [10, 1, 20, 1000] },
+      }),
+      window,
+      createDocument(),
+    );
+
+    advance(clock, 0);
+    await flush();
+    expect(calls).toHaveLength(0);
+
+    advance(clock, 1000);
+    await flush();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://verify.example.com/v1/report');
+    expect(calls[0]?.init?.method).toBe('POST');
+    expect(calls[0]?.init?.keepalive).toBe(true);
+    expect(JSON.parse(calls[0]?.init?.body ?? '{}')).toEqual({
+      buildId: '0123456789abcdef',
+      signals: [{ id: 'a', score: 27 }],
+      score: 27,
+      ts: EPOCH + 1000,
+    });
+
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('includes the license token on reports and honours sampleRate zero', async () => {
+    const run = async (sampleRate: number): Promise<Array<{ url: string; init?: RuntimeFetchInit }>> => {
+      const clock = createClock();
+      const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+      const window = suspiciousWindow(clock, {
+        webdriver: true,
+        fetch: (url, init) => {
+          calls.push(init === undefined ? { url } : { url, init });
+
+          if (url.endsWith('/v1/license/verify')) {
+            return Promise.resolve({
+              ok: true,
+              json: () => Promise.resolve({ valid: true }),
+            });
+          }
+
+          return Promise.resolve({ ok: true });
+        },
+      });
+
+      runtimeEntry(
+        policy({
+          p: [0, 0, 0, 1, 0],
+          d: [0, 0],
+          a: [{ k: 0, s: 0, p: 1, c: 1 }],
+          f: {
+            e: 'https://verify.example.com',
+            l: [2, 'xrea_session'],
+            r: [10, sampleRate, 5, 1000],
+          },
+        }),
+        window,
+        createDocument({ cookie: 'xrea_session=report-token' }),
+      );
+
+      advance(clock, 0);
+      await flush();
+      advance(clock, 1000);
+      await flush();
+
+      return calls;
+    };
+
+    const sent = await run(1);
+    const report = sent.find((call) => call.url.endsWith('/v1/report'));
+    expect(report?.init?.headers).toMatchObject({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer report-token',
+    });
+
+    const suppressed = await run(0);
+    expect(suppressed.some((call) => call.url.endsWith('/v1/report'))).toBe(false);
+  });
+
+  it('keeps one report in flight and retries a rejected batch', async () => {
+    const clock = createClock();
+    const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+    const pending: Array<{
+      resolve: (value: RuntimeResponse) => void;
+      reject: (reason: unknown) => void;
+    }> = [];
+    const window = suspiciousWindow(clock, {
+      webdriver: true,
+      fetch: (url, init) => {
+        calls.push(init === undefined ? { url } : { url, init });
+
+        return new Promise<RuntimeResponse>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 1, 0],
+        d: [0, 0],
+        a: [{ k: 0, s: 0, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', r: [10, 1, 20, 1000] },
+      }),
+      window,
+      createDocument(),
+    );
+
+    advance(clock, 0);
+    await flush();
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    pending[0]?.reject(new Error('network down'));
+    await flush();
+    advance(clock, 1000);
+    await flush();
+
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1]?.init?.body ?? '{}')).toMatchObject({
+      signals: [{ id: 'a', score: 27 }],
+      score: 27,
+    });
+
+    pending[1]?.resolve({ ok: true });
+    await flush();
+    advance(clock, 1000);
+    await flush();
+
+    expect(calls).toHaveLength(2);
+  });
+
+  it('times out a stalled report so the same batch can be retried', async () => {
+    const clock = createClock();
+    const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+    const window = suspiciousWindow(clock, {
+      webdriver: true,
+      fetch: (url, init) => {
+        calls.push(init === undefined ? { url } : { url, init });
+
+        return new Promise<RuntimeResponse>(() => undefined);
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 1, 0],
+        d: [0, 0],
+        a: [{ k: 0, s: 0, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', r: [10, 1, 20, 1000] },
+      }),
+      window,
+      createDocument(),
+    );
+
+    advance(clock, 0);
+    await flush();
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    advance(clock, 9000);
+    await flush();
+
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.parse(calls[1]?.init?.body ?? '{}')).toMatchObject({
+      signals: [{ id: 'a', score: 27 }],
+      score: 27,
+    });
+  });
+
+  it('acknowledges a late success without disturbing a newer in-flight request', async () => {
+    const clock = createClock();
+    const calls: Array<{ url: string; init?: RuntimeFetchInit }> = [];
+    const pending: Array<{
+      resolve: (value: RuntimeResponse) => void;
+      reject: (reason: unknown) => void;
+    }> = [];
+    const window = suspiciousWindow(clock, {
+      webdriver: true,
+      fetch: (url, init) => {
+        calls.push(init === undefined ? { url } : { url, init });
+
+        return new Promise<RuntimeResponse>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        });
+      },
+    });
+
+    runtimeEntry(
+      policy({
+        p: [0, 0, 0, 1, 0],
+        d: [0, 0],
+        a: [{ k: 0, s: 0, p: 1, c: 1 }],
+        f: { e: 'https://verify.example.com', r: [10, 1, 20, 1000] },
+      }),
+      window,
+      createDocument(),
+    );
+
+    advance(clock, 0);
+    await flush();
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(1);
+
+    advance(clock, 10_000);
+    await flush();
+    expect(calls).toHaveLength(2);
+
+    pending[0]?.resolve({ ok: true });
+    await flush();
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(2);
+
+    pending[1]?.reject(new Error('newer request failed'));
+    await flush();
+    advance(clock, 1000);
+    await flush();
+    expect(calls).toHaveLength(2);
   });
 });

@@ -95,4 +95,74 @@ describe('compileRuntimePolicy', () => {
       }
     }
   });
+
+  it('compiles enabled verification settings into an opaque block', () => {
+    const input = config();
+    input.verification = {
+      enabled: true,
+      endpoint: 'https://verify.example.com/',
+      jwksUrl: 'https://verify.example.com/.well-known/jwks.json',
+      report: {
+        enabled: true,
+        minScore: 40,
+        sampleRate: 0.5,
+        batchSize: 10,
+        intervalMs: 60_000,
+      },
+      license: {
+        enabled: true,
+        tokenSource: 'meta',
+        tokenName: 'xrea-license',
+        domainLock: true,
+      },
+    };
+
+    const policy = compileRuntimePolicy({ config: input, buildId: 'build' });
+
+    expect(policy.f).toEqual({
+      e: 'https://verify.example.com',
+      r: [40, 0.5, 10, 60_000],
+      l: [1, 'xrea-license'],
+    });
+
+    for (const key of Object.keys(policy.f ?? {})) {
+      expect(key).toMatch(/^[a-z]$/);
+    }
+  });
+
+  it('omits disabled verification subsections', () => {
+    const input = config();
+    input.verification = {
+      enabled: true,
+      endpoint: 'https://verify.example.com',
+      report: {
+        enabled: false,
+        minScore: 30,
+        sampleRate: 1,
+        batchSize: 20,
+        intervalMs: 30_000,
+      },
+      license: {
+        enabled: true,
+        tokenSource: 'cookie',
+        tokenName: 'xrea_session',
+        domainLock: true,
+      },
+    };
+
+    const policy = compileRuntimePolicy({ config: input, buildId: 'build' });
+
+    expect(policy.f).toEqual({
+      e: 'https://verify.example.com',
+      l: [2, 'xrea_session'],
+    });
+    expect(policy.f?.r).toBeUndefined();
+  });
+
+  it('does not compile disabled verification', () => {
+    const input = config();
+    input.verification = { enabled: false };
+
+    expect(compileRuntimePolicy({ config: input, buildId: 'build' }).f).toBeUndefined();
+  });
 });

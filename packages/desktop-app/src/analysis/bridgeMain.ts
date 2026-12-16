@@ -30,6 +30,7 @@ import {
   osvFindingsToItems,
   parseExactDependencies,
   runOsvPrePass,
+  type OsvTransport,
 } from './osvDeps.js';
 import {
   scanReportSchema,
@@ -136,12 +137,26 @@ function readJsonIfExists(path: string): unknown | null {
 
 /**
  * OSV dependency pre-pass for a scan root: exact versions from
- * package-lock.json / package.json pins against the public OSV API.
- * Fails open — a warning is appended and the local report stands.
- * Opt out with XREA_NO_OSV=1 (offline runs, mirrors with no egress).
+ * package-lock.json / package.json pins against the public OSV API. Opt in
+ * with XREA_OSV=1 so ordinary scans stay local and make no outbound requests.
+ * When enabled it fails open — a warning is appended and the local report
+ * stands.
  */
-async function withOsvFindings(report: ScanReport, root: string): Promise<ScanReport> {
-  if (process.env.XREA_NO_OSV === '1') return report;
+export function osvEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.XREA_OSV === '1';
+}
+
+export interface OsvBridgeOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly transport?: OsvTransport;
+}
+
+export async function withOsvFindings(
+  report: ScanReport,
+  root: string,
+  options: OsvBridgeOptions = {},
+): Promise<ScanReport> {
+  if (!osvEnabled(options.env)) return report;
   try {
     const resolved = resolve(root);
     const deps = parseExactDependencies(
@@ -151,7 +166,7 @@ async function withOsvFindings(report: ScanReport, root: string): Promise<ScanRe
     if (deps.length === 0) return report;
     const { findings, warning } = await runOsvPrePass(
       deps,
-      createFetchOsvTransport(),
+      options.transport ?? createFetchOsvTransport(),
     );
     const warnings = warning === null ? report.warnings : [...report.warnings, warning];
     if (findings.length === 0) {

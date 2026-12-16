@@ -4,4 +4,5 @@ export type {
   CompiledIntegrityEntry,
   CompiledRuntimeAction,
   CompiledRuntimePolicy,
+  CompiledVerificationPolicy,
 } from './policy.js';

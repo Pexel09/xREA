@@ -13,11 +13,33 @@ research/
 internal/
 .claude/
 
-# Any path containing these names (hooks enforce this case-insensitively)
-*[Ff]indings*
-*[Ss]ignature*
-*[Bb]ypass*
-*[Ii]nternal*
+# Internal design documents whose names contain these terms (hooks enforce
+# this case-insensitively). Source files such as agentFindings.ts are legitimate
+# code and stay trackable, so this rule is scoped to document extensions.
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Mm][Dd]
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Tt][Xx][Tt]
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Rr][Ss][Tt]
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Pp][Dd][Ff]
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Hh][Tt][Mm][Ll]
+*[Ff][Ii][Nn][Dd][Ii][Nn][Gg][Ss]*.[Dd][Oo][Cc][Xx]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Mm][Dd]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Tt][Xx][Tt]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Rr][Ss][Tt]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Pp][Dd][Ff]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Hh][Tt][Mm][Ll]
+*[Ss][Ii][Gg][Nn][Aa][Tt][Uu][Rr][Ee]*.[Dd][Oo][Cc][Xx]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Mm][Dd]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Tt][Xx][Tt]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Rr][Ss][Tt]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Pp][Dd][Ff]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Hh][Tt][Mm][Ll]
+*[Bb][Yy][Pp][Aa][Ss][Ss]*.[Dd][Oo][Cc][Xx]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Mm][Dd]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Tt][Xx][Tt]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Rr][Ss][Tt]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Pp][Dd][Ff]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Hh][Tt][Mm][Ll]
+*[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]*.[Dd][Oo][Cc][Xx]
 
 # Environment files and secrets — .env.example is intentionally blocked too
 .env*

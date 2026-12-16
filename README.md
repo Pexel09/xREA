@@ -15,9 +15,11 @@ runtime tamper signals, and an optional self-hosted verification service.
 > probes, scoring, deferred actions, integrity checks, and decoys
 > (`@xrea/runtime-shield`), and the optional verification server
 > (`@xrea/verification-server`, v0 with development-grade in-memory persistence)
-> are implemented and tested. Runtime-side reporting is not wired yet, and the
-> interface may change before the first release. xREA raises the cost of reverse
-> engineering — it does not make software impossible to analyse or copy.
+> are implemented and tested. When `verification.enabled` is configured, the
+> runtime shield can verify licence tokens against the endpoint and batch
+> signal reports, and the interface may still change before the first release.
+> xREA raises the cost of reverse engineering — it does not make software
+> impossible to analyse or copy.
 
 ## What it does
 
@@ -62,7 +64,10 @@ xREA has three layers, each usable on its own:
    licence tokens, domain locking, revocation lists, and server-side anomaly
    detection. The server is authoritative for licence validity and capabilities,
    but it is fully optional: the CLI and runtime shield must work offline and
-   without it. v0 keeps state in memory; durable storage is planned.
+   without it. When `verification.enabled` is set, the runtime shield can check a
+   licence token from a meta tag or cookie against `<endpoint>/v1/license/verify`
+   and batch signal reports to `<endpoint>/v1/report`. v0 keeps state in memory;
+   durable storage is planned.
 
 ## Install
 
@@ -171,6 +176,8 @@ The same engine ships through three channels:
 The scanner honours a project `.xreaignore` file (path, glob, or `path:line`,
 each with a required `# reason`), and its headless CLI accepts
 `--fail-on critical|high|medium|low` plus `--format json|text` for CI gating.
+Dependency CVE lookups against OSV are opt-in (`XREA_OSV=1`), so scans make no
+outbound requests by default.
 
 ## Inside the desktop app
 
