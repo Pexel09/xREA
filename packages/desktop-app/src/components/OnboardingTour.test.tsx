@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OnboardingTour } from './OnboardingTour';
+import type { ScreenName } from './Sidebar';
 
 function TourHarness({
   onComplete,
@@ -21,7 +22,7 @@ function TourHarness({
       <OnboardingTour
         open
         onComplete={onComplete}
-        onNavigate={onNavigate as (screen: 'overview' | 'results') => void}
+        onNavigate={onNavigate as (screen: ScreenName) => void}
       />
     </div>
   );

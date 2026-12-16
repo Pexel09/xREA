@@ -98,4 +98,20 @@ describe('DashboardScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Protect selected' }));
     expect(onProtect).toHaveBeenCalledTimes(1);
   });
+
+  it('offers the add-project card only in the empty desktop state', () => {
+    const onAddProject = vi.fn();
+    const { rerender } = render(
+      <DashboardScreen {...baseProps} onAddProject={onAddProject} />,
+    );
+
+    const addCard = screen.getByText('Add your first project');
+    expect(addCard).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
+
+    // Without the prop (browser preview / project selected) the card is gone.
+    rerender(<DashboardScreen {...baseProps} />);
+    expect(screen.queryByText('Add your first project')).toBeNull();
+  });
 });

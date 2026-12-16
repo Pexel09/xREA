@@ -5,6 +5,7 @@ import type { ScreenName } from './components/Sidebar';
 import { OnboardingTour } from './components/OnboardingTour';
 import { TopBar } from './components/TopBar';
 import { DragDropOverlay } from './components/DragDropOverlay';
+import { AddProjectDialog } from './components/AddProjectDialog';
 import { Icon } from './components/Icon';
 import type { ProtectionStatus } from './components/StatusBadge';
 import { useScan } from './hooks/useScan';
@@ -215,6 +216,7 @@ export function App() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [previewEmpty, setPreviewEmpty] = useState(false);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
   const previousStatusRef = useRef(scan.status);
 
   const inTauri =
@@ -667,7 +669,10 @@ export function App() {
     const selected = await pickFolder('Add a project folder');
     if (selected === null) return;
     const record = await workspace.addProject(selected);
-    if (record !== null) navigate('overview');
+    if (record !== null) {
+      setAddDialogOpen(false);
+      navigate('overview');
+    }
   };
 
   const handleRelocateProject = async (id: number) => {
@@ -721,7 +726,7 @@ export function App() {
         canAddProject={inTauri}
         onNavigate={navigate}
         onSelectProject={handleSelectProject}
-        onAddProject={() => void handleAddProject()}
+        onAddProject={() => setAddDialogOpen(true)}
         onRemoveProject={handleRemoveProject}
         onRenameProject={(id, name) => void workspace.renameProject(id, name)}
         onRevealProject={(id) => void workspace.revealProject(id)}
@@ -853,6 +858,11 @@ export function App() {
               onViewResults={() => navigate('results')}
               onProtect={() => navigate('protect')}
               onOpenLogicReview={() => navigate('logic')}
+              onAddProject={
+                inTauri && activeProject === null
+                  ? () => setAddDialogOpen(true)
+                  : undefined
+              }
             />
           )}
 
@@ -870,7 +880,14 @@ export function App() {
               onStart={startScan}
               onCancel={scan.cancel}
               onViewResults={() => navigate('results')}
-              onChooseProject={inTauri ? () => void handleAddProject() : undefined}
+              onChooseProject={
+                inTauri
+                  ? () => {
+                      navigate('scan');
+                      setAddDialogOpen(true);
+                    }
+                  : undefined
+              }
             />
           )}
 
@@ -962,6 +979,13 @@ export function App() {
         open={tourOpen}
         onComplete={completeTour}
         onNavigate={navigate}
+      />
+
+      <AddProjectDialog
+        open={addDialogOpen}
+        canBrowse={inTauri}
+        onClose={() => setAddDialogOpen(false)}
+        onBrowse={() => void handleAddProject()}
       />
 
       <DragDropOverlay visible={dragging} />

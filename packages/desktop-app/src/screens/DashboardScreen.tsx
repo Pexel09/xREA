@@ -46,6 +46,8 @@ export interface DashboardScreenProps {
   onViewResults: () => void;
   onProtect?: () => void;
   onOpenLogicReview?: () => void;
+  /** Offered only when no project exists yet (desktop shell). */
+  onAddProject?: () => void;
 }
 
 function exposureTone(score: number | null): string {
@@ -133,6 +135,7 @@ export function DashboardScreen({
   onViewResults,
   onProtect,
   onOpenLogicReview,
+  onAddProject,
 }: DashboardScreenProps) {
   const totalFindings = lastScan
     ? lastScan.secrets + lastScan.vulnerabilities + (lastScan.logicFlags ?? 0)
@@ -202,6 +205,26 @@ export function DashboardScreen({
           onRelocate={onRelocateProject}
           onRemove={onRemoveProject}
         />
+      )}
+
+      {onAddProject !== undefined && (
+        <div className="p-gutter-lg bg-light-surface-container-low/95 border border-light-outline flex flex-col sm:flex-row sm:items-center gap-gutter-md">
+          <Icon name="shield" className="text-headline-lg text-oxblood shrink-0" />
+          <div className="flex flex-col gap-gutter-xs flex-1">
+            <span className="font-headline text-title-md text-light-on-surface uppercase">
+              Add your first project
+            </span>
+            <span className="font-body text-body-sm text-light-on-surface-variant">
+              Drop a project folder anywhere on this window, or browse your
+              machine for it. The folder stays where it is — nothing is
+              copied — and every xREA tool works on it.
+            </span>
+          </div>
+          <PrimaryButton onClick={onAddProject} ariaLabel="Add project">
+            <Icon name="plus" className="text-title-md" />
+            Add project
+          </PrimaryButton>
+        </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
