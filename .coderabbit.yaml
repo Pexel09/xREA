@@ -1,0 +1,15 @@
+# CodeRabbit review configuration. Keeps local-only scratch, Stitch helper
+# scripts, and the excluded landing page out of every review so the excluded
+# paths never break or pollute the review again.
+reviews:
+  path_filters:
+    - "!packages/landing/**"
+    - "!.github/workflows/landing.yml"
+    - "!fetch_all_screens.mjs"
+    - "!stitch_api_client.mjs"
+    - "!.tmp_*"
+    - "!.tmp/**"
+    - "!**/.taste-skill/**"
+    - "!packages/desktop-app/src-tauri/target/**"
+    - "!packages/desktop-app/src-tauri/gen/**"
+    - "!packages/desktop-app/src-tauri/binaries/**"
